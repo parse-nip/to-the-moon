@@ -1,0 +1,39 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://altitude_trigger.gd" id="1_script"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(28, 24)
+
+[node name="AltitudeTrigger" type="RigidBody2D" groups=["spawned_items"]]
+mass = 0.6
+script = ExtResource("1_script")
+trigger_altitude_m = 120.0
+impact_break_speed = 760.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_body")
+
+[node name="Body" type="ColorRect" parent="."]
+offset_left = -14.0
+offset_top = -12.0
+offset_right = 14.0
+offset_bottom = 12.0
+mouse_filter = 2
+color = Color(0.38, 0.24, 0.58, 1)
+
+[node name="Needle" type="ColorRect" parent="."]
+offset_left = -2.0
+offset_top = -10.0
+offset_right = 2.0
+offset_bottom = 6.0
+rotation = 0.55
+mouse_filter = 2
+color = Color(0.92, 0.86, 0.42, 1)
+
+[node name="SignalOut" type="Marker2D" parent="."]
+position = Vector2(18, 0)
+
+[node name="PortDot" type="Polygon2D" parent="SignalOut"]
+color = Color(1, 0.82, 0.12, 0.95)
+polygon = PackedVector2Array(-4, 0, -2, -3.5, 2, -3.5, 4, 0, 2, 3.5, -2, 3.5)

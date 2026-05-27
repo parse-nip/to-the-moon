@@ -1,0 +1,26 @@
+[gd_scene format=3 uid="uid://dchtcyasnanpq"]
+
+[ext_resource type="Script" uid="uid://b8ktxttqg7iyh" path="res://main.gd" id="1_1bvp3"]
+[ext_resource type="PackedScene" uid="uid://cpvsxxyttkn80" path="res://player.tscn" id="1_ig7tw"]
+[ext_resource type="Script" uid="uid://dnoivehnvq7qe" path="res://player_movement.gd" id="2_0xm2m"]
+[ext_resource type="PackedScene" uid="uid://bbq5j3c61bims" path="res://ui.tscn" id="3_h2yge"]
+[ext_resource type="PackedScene" uid="uid://bplainsstage001" path="res://plains.tscn" id="4_plains"]
+[ext_resource type="Script" path="res://camera_follow.gd" id="5_cam"]
+[ext_resource type="Script" path="res://altitude_parallax.gd" id="6_parallax"]
+
+[node name="Main" type="Node2D" unique_id=1658325189]
+script = ExtResource("1_1bvp3")
+
+[node name="Plains" parent="." instance=ExtResource("4_plains")]
+
+[node name="GameCamera" type="Camera2D" parent="."]
+script = ExtResource("5_cam")
+
+[node name="AltitudeParallax" type="Node2D" parent="GameCamera"]
+script = ExtResource("6_parallax")
+
+[node name="Player" parent="." unique_id=1244384147 instance=ExtResource("1_ig7tw")]
+position = Vector2(520, 480)
+script = ExtResource("2_0xm2m")
+
+[node name="UI" parent="." unique_id=2143526011 instance=ExtResource("3_h2yge")]

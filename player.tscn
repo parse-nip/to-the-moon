@@ -1,0 +1,27 @@
+[gd_scene format=3 uid="uid://cpvsxxyttkn80"]
+
+[ext_resource type="Script" uid="uid://b6f7x3c2m62be" path="res://wallet.gd" id="1_4flbx"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_sh265"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_sh265"]
+
+[node name="Player" type="RigidBody2D" unique_id=1244384147 groups=["player"]]
+collision_layer = 4
+collision_mask = 7
+physics_material_override = SubResource("PhysicsMaterial_sh265")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=295991826]
+shape = SubResource("RectangleShape2D_sh265")
+
+[node name="ColorRect" type="ColorRect" parent="." unique_id=1422164674]
+offset_left = -10.0
+offset_top = -10.0
+offset_right = 10.0
+offset_bottom = 10.0
+
+[node name="RayCast2D" type="RayCast2D" parent="." unique_id=365685513]
+target_position = Vector2(0, 15)
+
+[node name="Wallet" type="Node" parent="." unique_id=1781637469]
+script = ExtResource("1_4flbx")

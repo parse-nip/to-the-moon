@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://rope_anchor.gd" id="1_rope_anchor"]
+[ext_resource type="Script" path="res://ui_knot.gd" id="2_ui_knot"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_rope"]
+radius = 10.0
+
+[node name="RopeAnchor" type="RigidBody2D" groups=["spawned_items"]]
+mass = 0.12
+script = ExtResource("1_rope_anchor")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_rope")
+
+[node name="Knot" type="Node2D" parent="."]
+script = ExtResource("2_ui_knot")

@@ -1,0 +1,21 @@
+[gd_scene format=3 uid="uid://dygvmuwqntftk"]
+
+[ext_resource type="Script" uid="uid://bwq5y5igxomlc" path="res://plains.gd" id="1_plains"]
+[ext_resource type="PackedScene" uid="uid://shop_pc001" path="res://shop_pc.tscn" id="2_shop"]
+
+[node name="Plains" type="Node2D" unique_id=1775048268]
+script = ExtResource("1_plains")
+
+[node name="SeaLevel" type="Marker2D" parent="." unique_id=966759807]
+position = Vector2(0, 606)
+
+[node name="Terrain" type="StaticBody2D" parent="." unique_id=2076433787]
+collision_mask = 0
+
+[node name="Visuals" type="Node2D" parent="." unique_id=944597475]
+
+[node name="DeliveryPad" type="Marker2D" parent="."]
+position = Vector2(520, 480)
+
+[node name="ShopPC" parent="." instance=ExtResource("2_shop")]
+position = Vector2(620, 520)

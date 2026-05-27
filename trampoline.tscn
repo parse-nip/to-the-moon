@@ -1,0 +1,102 @@
+[gd_scene format=3 uid="uid://bc5na8r1tenb5"]
+
+[ext_resource type="Script" uid="uid://mio8w3nfbitc" path="res://trampoline.gd" id="1_tramp"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_tramp"]
+friction = 0.8
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_tramp"]
+size = Vector2(116, 6)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_d0j4r"]
+size = Vector2(124, 14)
+
+[node name="Trampoline" type="RigidBody2D" unique_id=1077888407 groups=["spawned_items"]]
+mass = 1.5
+physics_material_override = SubResource("PhysicsMaterial_tramp")
+contact_monitor = true
+max_contacts_reported = 8
+script = ExtResource("1_tramp")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1572249335]
+position = Vector2(0, -9)
+shape = SubResource("RectangleShape2D_tramp")
+
+[node name="Frame" type="ColorRect" parent="." unique_id=1274578489]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -62.0
+offset_top = -12.0
+offset_right = 62.0
+offset_bottom = 12.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.18, 0.22, 0.28, 1)
+
+[node name="Pad" type="ColorRect" parent="." unique_id=1218860158]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -58.0
+offset_top = -9.0
+offset_right = 58.0
+offset_bottom = 3.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.2, 0.82, 0.55, 1)
+
+[node name="StripeA" type="ColorRect" parent="." unique_id=1552057626]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -50.0
+offset_top = -7.0
+offset_right = -34.0
+offset_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.12, 0.58, 0.38, 1)
+
+[node name="StripeB" type="ColorRect" parent="." unique_id=1995396817]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -10.0
+offset_top = -7.0
+offset_right = 6.0
+offset_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.12, 0.58, 0.38, 1)
+
+[node name="StripeC" type="ColorRect" parent="." unique_id=893045058]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = 30.0
+offset_top = -7.0
+offset_right = 46.0
+offset_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.12, 0.58, 0.38, 1)
+
+[node name="GroundCollider" type="CollisionShape2D" parent="." unique_id=1998798658]
+position = Vector2(0, 5)
+shape = SubResource("RectangleShape2D_d0j4r")

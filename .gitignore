@@ -1,0 +1,30 @@
+# Godot 4+ specific ignores
+.godot/
+
+# Export/build artifacts
+/android/
+/ios/
+*.apk
+*.aab
+*.exe
+*.pck
+*.zip
+
+# Export credentials (keep export_presets.cfg if you add one without secrets)
+export_credentials.cfg
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Mono (C# projects)
+.mono/
+data_*/
+mono_crash.*
+
+# Python tooling (godot_ai MCP server)
+__pycache__/
+*.py[cod]
+.venv/

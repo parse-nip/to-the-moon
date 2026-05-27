@@ -1,0 +1,23 @@
+[gd_scene format=3 uid="uid://b411dtv4rd2yo"]
+
+[ext_resource type="Texture2D" uid="uid://7ykbq2mqf3tv" path="res://icon.svg" id="1_5gxlv"]
+[ext_resource type="Script" path="res://build_part.gd" id="1_a0a2b"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_5gxlv"]
+friction = 0.5
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_xla1r"]
+radius = 24.0
+
+[node name="Log" type="RigidBody2D" unique_id=317425881 groups=["spawned_items"]]
+mass = 3.0
+physics_material_override = SubResource("PhysicsMaterial_5gxlv")
+script = ExtResource("1_a0a2b")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1095933178]
+shape = SubResource("CircleShape2D_xla1r")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1362285087]
+position = Vector2(4.7683716e-07, -4.7683716e-07)
+scale = Vector2(0.14843749, 0.14843749)
+texture = ExtResource("1_5gxlv")

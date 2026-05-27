@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://powered_wheel.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://icon.svg" id="2_icon"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_wheel"]
+friction = 0.72
+rough = false
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_wheel"]
+radius = 22.0
+
+[node name="PoweredWheel" type="RigidBody2D" groups=["spawned_items"]]
+mass = 1.5
+physics_material_override = SubResource("PhysicsMaterial_wheel")
+script = ExtResource("1_script")
+power_demand_watts = 30.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_wheel")
+
+[node name="Tire" type="Sprite2D" parent="."]
+modulate = Color(0.1, 0.1, 0.12, 1)
+scale = Vector2(0.13671875, 0.13671875)
+texture = ExtResource("2_icon")
+
+[node name="Hub" type="ColorRect" parent="."]
+offset_left = -9.0
+offset_top = -9.0
+offset_right = 9.0
+offset_bottom = 9.0
+mouse_filter = 2
+color = Color(0.18, 0.46, 0.72, 1)
+
+[node name="PowerIn" type="Marker2D" parent="."]
+position = Vector2(0, -26)
+
+[node name="PortDot" type="Polygon2D" parent="PowerIn"]
+color = Color(0.22, 0.72, 1, 0.95)
+polygon = PackedVector2Array(-4, 0, -2, -3.5, 2, -3.5, 4, 0, 2, 3.5, -2, 3.5)

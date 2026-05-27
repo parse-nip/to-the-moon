@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://power_producer.gd" id="1_script"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(34, 22)
+
+[node name="Battery" type="RigidBody2D" groups=["spawned_items"]]
+mass = 1.2
+script = ExtResource("1_script")
+producer_kind = "battery"
+output_watts = 55.0
+stored_watt_seconds = 1300.0
+impact_break_speed = 860.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_body")
+
+[node name="Body" type="ColorRect" parent="."]
+offset_left = -17.0
+offset_top = -11.0
+offset_right = 17.0
+offset_bottom = 11.0
+mouse_filter = 2
+color = Color(0.16, 0.34, 0.48, 1)
+
+[node name="Cap" type="ColorRect" parent="."]
+offset_left = 17.0
+offset_top = -5.0
+offset_right = 22.0
+offset_bottom = 5.0
+mouse_filter = 2
+color = Color(0.7, 0.72, 0.74, 1)
+
+[node name="PowerOut" type="Marker2D" parent="."]
+position = Vector2(22, 0)
+
+[node name="PortDot" type="Polygon2D" parent="PowerOut"]
+color = Color(0.22, 0.72, 1, 0.95)
+polygon = PackedVector2Array(-4, 0, -2, -3.5, 2, -3.5, 4, 0, 2, 3.5, -2, 3.5)

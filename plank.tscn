@@ -1,0 +1,32 @@
+[gd_scene format=3 uid="uid://dfy4ppiyvrc4l"]
+
+[ext_resource type="Script" path="res://build_part.gd" id="1_pkcor"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_empqj"]
+friction = 0.8
+rough = true
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_empqj"]
+size = Vector2(250, 20)
+
+[node name="Plank" type="RigidBody2D" unique_id=639060522 groups=["spawned_items"]]
+physics_material_override = SubResource("PhysicsMaterial_empqj")
+script = ExtResource("1_pkcor")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1788133392]
+shape = SubResource("RectangleShape2D_empqj")
+
+[node name="ColorRect" type="ColorRect" parent="." unique_id=906324204]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -125.0
+offset_top = -10.0
+offset_right = 125.0
+offset_bottom = 10.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.61036885, 0.375381, 0.3470529, 1)

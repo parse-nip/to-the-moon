@@ -1,0 +1,38 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://parachute_part.gd" id="1_script"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(30, 14)
+
+[node name="Parachute" type="RigidBody2D" groups=["spawned_items"]]
+mass = 0.7
+script = ExtResource("1_script")
+impact_break_speed = 720.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_body")
+
+[node name="Pack" type="ColorRect" parent="."]
+offset_left = -15.0
+offset_top = -7.0
+offset_right = 15.0
+offset_bottom = 7.0
+mouse_filter = 2
+color = Color(0.42, 0.22, 0.24, 1)
+
+[node name="Canopy" type="ColorRect" parent="."]
+visible = false
+offset_left = -38.0
+offset_top = -44.0
+offset_right = 38.0
+offset_bottom = -14.0
+mouse_filter = 2
+color = Color(0.94, 0.88, 0.72, 0.82)
+
+[node name="SignalIn" type="Marker2D" parent="."]
+position = Vector2(19, 0)
+
+[node name="PortDot" type="Polygon2D" parent="SignalIn"]
+color = Color(1, 0.82, 0.12, 0.95)
+polygon = PackedVector2Array(-4, 0, -2, -3.5, 2, -3.5, 4, 0, 2, 3.5, -2, 3.5)

@@ -1,0 +1,25 @@
+[gd_scene load_steps=3 format=3 uid="uid://shop_pc001"]
+
+[ext_resource type="Script" path="res://shop_pc.gd" id="1_shop"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_shop"]
+size = Vector2(64, 48)
+
+[node name="ShopPC" type="Area2D"]
+collision_layer = 0
+collision_mask = 4
+script = ExtResource("1_shop")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_shop")
+
+[node name="Desk" type="Node2D" parent="."]
+
+[node name="Prompt" type="Label" parent="."]
+offset_left = -90.0
+offset_top = -58.0
+offset_right = 90.0
+offset_bottom = -38.0
+theme_override_font_sizes/font_size = 12
+text = "Workshop PC — [F]"
+horizontal_alignment = 1

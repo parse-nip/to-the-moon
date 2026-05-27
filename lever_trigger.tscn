@@ -1,0 +1,82 @@
+[gd_scene format=3 uid="uid://vg2ahq4dnmls"]
+
+[ext_resource type="Script" uid="uid://d3h32rb7hb2yt" path="res://lever_trigger.gd" id="1_lever"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_lever"]
+friction = 0.85
+bounce = 0.05
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_base"]
+size = Vector2(22, 10)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_handle"]
+size = Vector2(8, 28)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_handle_sensor"]
+size = Vector2(12, 32)
+
+[node name="LeverTrigger" type="RigidBody2D" unique_id=1561018625 groups=["spawned_items"]]
+mass = 0.65
+physics_material_override = SubResource("PhysicsMaterial_lever")
+center_of_mass_mode = 1
+center_of_mass = Vector2(0, -4)
+contact_monitor = true
+max_contacts_reported = 12
+script = ExtResource("1_lever")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=156025464]
+shape = SubResource("RectangleShape2D_base")
+
+[node name="BasePlate" type="ColorRect" parent="." unique_id=1055034140]
+offset_left = -11.0
+offset_top = -5.0
+offset_right = 11.0
+offset_bottom = 5.0
+mouse_filter = 2
+color = Color(0.48, 0.5, 0.54, 1)
+
+[node name="BaseHighlight" type="ColorRect" parent="." unique_id=977378165]
+offset_left = -9.0
+offset_top = -3.0
+offset_right = 9.0
+offset_bottom = 1.0
+mouse_filter = 2
+color = Color(0.62, 0.64, 0.68, 1)
+
+[node name="HandlePivot" type="Node2D" parent="." unique_id=1926898944]
+position = Vector2(0, -4)
+
+[node name="HandleShaft" type="ColorRect" parent="HandlePivot" unique_id=2053117222]
+offset_left = -2.0
+offset_top = -24.0
+offset_right = 2.0
+mouse_filter = 2
+color = Color(0.52, 0.34, 0.18, 1)
+
+[node name="HandleKnob" type="ColorRect" parent="HandlePivot" unique_id=398868363]
+offset_left = -5.0
+offset_top = -30.0
+offset_right = 5.0
+offset_bottom = -24.0
+mouse_filter = 2
+color = Color(0.58, 0.6, 0.64, 1)
+
+[node name="HandleCollider" type="CollisionShape2D" parent="HandlePivot" unique_id=1764498584]
+position = Vector2(0, -15)
+shape = SubResource("RectangleShape2D_handle")
+
+[node name="HandleArea" type="Area2D" parent="HandlePivot" unique_id=628628012]
+position = Vector2(0, -15)
+collision_layer = 2
+collision_mask = 4
+monitorable = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="HandlePivot/HandleArea" unique_id=1758330422]
+shape = SubResource("RectangleShape2D_handle_sensor")
+
+[node name="SignalOut" type="Marker2D" parent="." unique_id=1564563505]
+position = Vector2(14, 0)
+
+[node name="PortDot" type="Polygon2D" parent="SignalOut" unique_id=1252547227]
+color = Color(1, 0.82, 0.12, 0.95)
+polygon = PackedVector2Array(-4, 0, -2, -3.5, 2, -3.5, 4, 0, 2, 3.5, -2, 3.5)

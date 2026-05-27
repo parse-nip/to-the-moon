@@ -1,0 +1,47 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://power_producer.gd" id="1_script"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(58, 14)
+
+[node name="SolarPanel" type="RigidBody2D" groups=["spawned_items"]]
+mass = 0.8
+script = ExtResource("1_script")
+producer_kind = "solar"
+output_watts = 45.0
+impact_break_speed = 760.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_body")
+
+[node name="Panel" type="ColorRect" parent="."]
+offset_left = -29.0
+offset_top = -7.0
+offset_right = 29.0
+offset_bottom = 7.0
+mouse_filter = 2
+color = Color(0.05, 0.18, 0.32, 1)
+
+[node name="CellA" type="ColorRect" parent="."]
+offset_left = -24.0
+offset_top = -5.0
+offset_right = -3.0
+offset_bottom = 5.0
+mouse_filter = 2
+color = Color(0.1, 0.38, 0.64, 1)
+
+[node name="CellB" type="ColorRect" parent="."]
+offset_left = 3.0
+offset_top = -5.0
+offset_right = 24.0
+offset_bottom = 5.0
+mouse_filter = 2
+color = Color(0.1, 0.38, 0.64, 1)
+
+[node name="PowerOut" type="Marker2D" parent="."]
+position = Vector2(32, 0)
+
+[node name="PortDot" type="Polygon2D" parent="PowerOut"]
+color = Color(0.22, 0.72, 1, 0.95)
+polygon = PackedVector2Array(-4, 0, -2, -3.5, 2, -3.5, 4, 0, 2, 3.5, -2, 3.5)

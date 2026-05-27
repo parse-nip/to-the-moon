@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://landing_leg.gd" id="1_script"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_leg"]
+friction = 0.9
+bounce = 0.18
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(18, 42)
+
+[node name="LandingLeg" type="RigidBody2D" groups=["spawned_items"]]
+mass = 0.8
+physics_material_override = SubResource("PhysicsMaterial_leg")
+script = ExtResource("1_script")
+impact_break_speed = 1150.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_body")
+
+[node name="Strut" type="ColorRect" parent="."]
+offset_left = -6.0
+offset_top = -21.0
+offset_right = 6.0
+offset_bottom = 16.0
+mouse_filter = 2
+color = Color(0.48, 0.5, 0.52, 1)
+
+[node name="Foot" type="ColorRect" parent="."]
+offset_left = -16.0
+offset_top = 15.0
+offset_right = 16.0
+offset_bottom = 21.0
+mouse_filter = 2
+color = Color(0.22, 0.22, 0.24, 1)

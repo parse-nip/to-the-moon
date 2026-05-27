@@ -1,0 +1,50 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://propeller_part.gd" id="1_script"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(30, 30)
+
+[node name="Propeller" type="RigidBody2D" groups=["spawned_items"]]
+mass = 1.0
+script = ExtResource("1_script")
+power_demand_watts = 35.0
+impact_break_speed = 780.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_body")
+
+[node name="Housing" type="ColorRect" parent="."]
+offset_left = -15.0
+offset_top = -15.0
+offset_right = 15.0
+offset_bottom = 15.0
+mouse_filter = 2
+color = Color(0.32, 0.34, 0.38, 1)
+
+[node name="Blade" type="ColorRect" parent="."]
+offset_left = -3.0
+offset_top = -24.0
+offset_right = 3.0
+offset_bottom = 24.0
+mouse_filter = 2
+color = Color(0.76, 0.78, 0.82, 1)
+
+[node name="ThrustArrow" type="Polygon2D" parent="."]
+z_index = 4
+color = Color(1, 0.82, 0.12, 0.82)
+polygon = PackedVector2Array(0, -42, -8, -28, -4, -28, -4, -16, 4, -16, 4, -28, 8, -28)
+
+[node name="PowerIn" type="Marker2D" parent="."]
+position = Vector2(20, 0)
+
+[node name="PortDot" type="Polygon2D" parent="PowerIn"]
+color = Color(0.22, 0.72, 1, 0.95)
+polygon = PackedVector2Array(-4, 0, -2, -3.5, 2, -3.5, 4, 0, 2, 3.5, -2, 3.5)
+
+[node name="SignalIn" type="Marker2D" parent="."]
+position = Vector2(-20, 0)
+
+[node name="PortDot" type="Polygon2D" parent="SignalIn"]
+color = Color(1, 0.82, 0.12, 0.95)
+polygon = PackedVector2Array(-4, 0, -2, -3.5, 2, -3.5, 4, 0, 2, 3.5, -2, 3.5)
