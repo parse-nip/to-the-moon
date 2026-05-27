@@ -361,6 +361,22 @@ func get_rest_length() -> float:
 	return _rest_length
 
 
+func get_endpoint_a_id() -> int:
+	return _body_a_id
+
+
+func get_endpoint_b_id() -> int:
+	return _body_b_id
+
+
+func get_anchor_local_a() -> Vector2:
+	return _anchor_local_a
+
+
+func get_anchor_local_b() -> Vector2:
+	return _anchor_local_b
+
+
 func adjust_rest_length(delta: float) -> void:
 	if is_instance_valid(machine) and machine is Machine:
 		var owner := machine as Machine

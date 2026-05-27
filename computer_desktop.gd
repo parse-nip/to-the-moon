@@ -36,6 +36,12 @@ func setup(
 	hide()
 
 
+func setup_build_share(share_app: BuildShareApp) -> void:
+	_build_share = share_app
+	if _build_share != null and not _build_share.closed.is_connected(_on_share_closed):
+		_build_share.closed.connect(_on_share_closed)
+
+
 func open_desktop() -> void:
 	show()
 	_show_desktop_home()
@@ -46,12 +52,19 @@ func close_desktop() -> void:
 		_shop.close_shop()
 	if _email != null and _email.is_open():
 		_email.close_inbox()
+	if _build_share != null and _build_share.is_open():
+		_build_share.close_app()
 	hide()
 	closed.emit()
 
 
 func is_open() -> bool:
-	return visible or (_shop != null and _shop.is_open()) or (_email != null and _email.is_open())
+	return (
+		visible
+		or (_shop != null and _shop.is_open())
+		or (_email != null and _email.is_open())
+		or (_build_share != null and _build_share.is_open())
+	)
 
 
 func _build_ui() -> void:
@@ -128,6 +141,12 @@ func _build_ui() -> void:
 		Color(0.18, 0.28, 0.52),
 		_open_mail_app
 	)
+	_add_app_icon(
+		"Build Share",
+		"Export & import builds\nShare codes with friends",
+		Color(0.52, 0.28, 0.62),
+		_open_share_app
+	)
 
 
 func _add_app_icon(app_name: String, subtitle: String, accent: Color, callback: Callable) -> void:
@@ -195,6 +214,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _shop != null and _shop.is_open():
 		return
 	if _email != null and _email.is_open():
+		return
+	if _build_share != null and _build_share.is_open():
 		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()

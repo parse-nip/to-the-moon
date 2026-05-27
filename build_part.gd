@@ -27,6 +27,7 @@ const MIN_CIRCLE_RADIUS := 8.0
 const Joints = preload("res://build_joint.gd")
 const Poly = preload("res://part_polygon.gd")
 const Edge = preload("res://edge_mount.gd")
+const Placement = preload("res://part_placement.gd")
 const JOINT_KIND_DEFAULT := -1
 ## Max gap (px) between part outlines to count as touching / connected.
 const TOUCH_EPSILON := Poly.TOUCH_EPSILON
@@ -67,6 +68,10 @@ var _edge_snap_free_rotation: float = NAN
 var _edge_snap_use_hint_rotation: bool = false
 
 @export var impact_break_speed: float = 0.0
+
+
+func get_primary_collision_shape() -> CollisionShape2D:
+	return _get_primary_collision_shape()
 
 
 func _get_primary_collision_shape() -> CollisionShape2D:
@@ -939,6 +944,27 @@ func get_world_polygon() -> PackedVector2Array:
 	return get_world_polygon_at(global_position, rotation)
 
 
+func get_collision_polygons_at(body_pos: Vector2, body_rot: float) -> Array:
+	var polys: Array = []
+	var body_xf := Transform2D(body_rot, body_pos)
+	for child in get_children():
+		if child is CollisionShape2D:
+			var cs := child as CollisionShape2D
+			if cs.shape == null:
+				continue
+			var shape_xf := body_xf * Transform2D(cs.rotation, cs.position)
+			var piece := _shape_to_world_polygon(
+				cs.shape, shape_xf.origin, shape_xf.get_rotation()
+			)
+			if piece.size() >= 3:
+				polys.append(piece)
+	if polys.is_empty():
+		var fallback := get_world_polygon_at(body_pos, body_rot)
+		if fallback.size() >= 3:
+			polys.append(fallback)
+	return polys
+
+
 ## One closed outline per collision shape — never a stitched vertex soup.
 func get_collision_world_polygons() -> Array:
 	var polys: Array = []
@@ -1417,6 +1443,10 @@ static func find_overlap_partner(
 	if ghost != null and is_instance_valid(ghost):
 		max_gap = maxf(max_gap, ghost.get_mount_gap())
 	return find_nearest_construction_part(world_pos, body_rot, ghost, max_gap)
+
+
+static func placement_is_valid(part: BuildPart, body_pos: Vector2, body_rot: float) -> bool:
+	return Placement.placement_is_valid(part, body_pos, body_rot)
 
 
 static func find_touching_construction_part(part: BuildPart, machine: Node2D) -> BuildPart:

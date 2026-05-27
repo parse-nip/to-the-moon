@@ -1830,3 +1830,99 @@ func _centroid() -> Vector2:
 			count += 1
 
 	return sum / float(maxi(count, 1))
+
+
+func export_blueprint_dict() -> Dictionary:
+	var origin := _centroid()
+	var parts_data: Array = []
+	var index_of: Dictionary = {}
+
+	for part in parts:
+		if not is_instance_valid(part):
+			continue
+		var scene_path := part.scene_file_path
+		if scene_path.is_empty():
+			continue
+		index_of[part.get_instance_id()] = parts_data.size()
+		var offset := part.global_position - origin
+		parts_data.append({
+			"scene": scene_path,
+			"offset": [offset.x, offset.y],
+			"rot": part.rotation,
+			"state": part.export_placement_state(),
+		})
+
+	var connections: Array = []
+	for conn in _connections:
+		var a := _part_from_conn(conn, "a")
+		var b := _part_from_conn(conn, "b")
+		if a == null or b == null:
+			continue
+		if not index_of.has(a.get_instance_id()) or not index_of.has(b.get_instance_id()):
+			continue
+		connections.append({
+			"a": index_of[a.get_instance_id()],
+			"b": index_of[b.get_instance_id()],
+			"kind": int(conn.get("kind", Joints.Kind.FIXED)),
+		})
+
+	var ropes: Array = []
+	for rope in _ropes:
+		if not is_instance_valid(rope) or not rope is Rope:
+			continue
+		var r := rope as Rope
+		if not index_of.has(r.get_endpoint_a_id()) or not index_of.has(r.get_endpoint_b_id()):
+			continue
+		var la := r.get_anchor_local_a()
+		var lb := r.get_anchor_local_b()
+		ropes.append({
+			"a": index_of[r.get_endpoint_a_id()],
+			"b": index_of[r.get_endpoint_b_id()],
+			"local_a": [la.x, la.y],
+			"local_b": [lb.x, lb.y],
+			"rest": r.get_rest_length(),
+		})
+
+	var signal_wires: Array = []
+	for wire in _signal_wires:
+		if not is_instance_valid(wire) or not wire is SignalWire:
+			continue
+		var w := wire as SignalWire
+		var entry: Dictionary = {"color": w.cosmetic_color_index}
+		if index_of.has(w.source_id):
+			entry["src"] = index_of[w.source_id]
+		if index_of.has(w.target_id):
+			entry["tgt"] = index_of[w.target_id]
+		if entry.has("src") and entry.has("tgt"):
+			signal_wires.append(entry)
+
+	var power_wires: Array = []
+	for wire in _power_wires:
+		if not is_instance_valid(wire) or not wire is PowerWire:
+			continue
+		var w := wire as PowerWire
+		if not index_of.has(w.source_id) or not index_of.has(w.target_id):
+			continue
+		power_wires.append({
+			"src": index_of[w.source_id],
+			"tgt": index_of[w.target_id],
+		})
+
+	var pipes: Array = []
+	for pipe in _pipes:
+		if not is_instance_valid(pipe) or not pipe is PipeLink:
+			continue
+		var p := pipe as PipeLink
+		if not index_of.has(p.source_id) or not index_of.has(p.target_id):
+			continue
+		pipes.append({"src": index_of[p.source_id], "tgt": index_of[p.target_id]})
+
+	return {
+		"version": 1,
+		"parts": parts_data,
+		"connections": connections,
+		"ropes": ropes,
+		"signal_wires": signal_wires,
+		"power_wires": power_wires,
+		"pipes": pipes,
+	}

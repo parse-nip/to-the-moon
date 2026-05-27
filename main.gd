@@ -31,6 +31,10 @@ const SignalWireScript = preload("res://signal_wire.gd")
 const PowerWireScript = preload("res://power_wire.gd")
 const PipeLinkScript = preload("res://pipe_link.gd")
 const WirePreviewDrawScript = preload("res://wire_preview_draw.gd")
+const PartInventoryScript = preload("res://part_inventory.gd")
+const InventoryHudScript = preload("res://inventory_hud.gd")
+const BuildShareAppScript = preload("res://build_share_app.gd")
+const BuildBlueprintScript = preload("res://build_blueprint.gd")
 
 const COST_ROCK = 1.0
 const COST_PLANK = 5.0
@@ -140,6 +144,11 @@ var _prepaid_rope := false
 var _prepaid_wire := false
 var _prepaid_pipe := false
 var _preview_is_prepaid := false
+var _inventory_slot_pending := -1
+
+var part_inventory: PartInventory
+var inventory_hud: InventoryHud
+var build_share: BuildShareApp
 
 var current_preview_node: BuildPart = null
 var pending_cost: float = 0.0
@@ -201,6 +210,16 @@ func _ready() -> void:
 	computer.setup(player_wallet, build_budget, contracts, shop)
 	add_child(computer)
 
+	part_inventory = PartInventoryScript.new()
+	inventory_hud = InventoryHudScript.new()
+	inventory_hud.setup(part_inventory)
+	add_child(inventory_hud)
+
+	build_share = BuildShareAppScript.new()
+	build_share.setup(self)
+	add_child(build_share)
+	computer.setup_build_share(build_share)
+
 	player_wallet.cash_changed.connect(_on_wallet_cash_changed)
 	player_wallet.dollars = STARTING_CASH
 	_on_wallet_cash_changed(player_wallet.dollars)
@@ -256,6 +275,9 @@ func _process(_delta: float) -> void:
 	_sync_occupied_seat_state()
 
 	if computer != null and computer.is_open():
+		return
+
+	if build_share != null and build_share.is_open():
 		return
 
 	if shop != null and shop.is_open():
@@ -356,6 +378,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if computer != null and computer.is_open():
 		return
 
+	if build_share != null and build_share.is_open():
+		return
+
 	if shop != null and shop.is_open():
 		return
 
@@ -410,9 +435,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_R:
 					get_viewport().set_input_as_handled()
 					_rotate_selected_parts(15.0)
-				KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_9, KEY_MINUS, KEY_Q:
+				KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_MINUS, KEY_Q:
 					get_viewport().set_input_as_handled()
-					print("Order parts at the Big Rainforest PC — press [F] at the desk.")
+					_try_inventory_hotkey(event.keycode)
 
 		if _try_adjust_hovered_rope_length(event):
 			return
@@ -779,6 +804,8 @@ func _commit_rope_click(world_pos: Vector2) -> void:
 
 	if not _prepaid_rope:
 		_charge_purchase(COST_ROPE, machine)
+	else:
+		_consume_inventory_pending()
 	_prepaid_rope = false
 
 	machine.register_rope(rope)
@@ -1167,6 +1194,8 @@ func _commit_wire_click(world_pos: Vector2) -> void:
 	_apply_wire_color(wire)
 	if not _prepaid_wire:
 		_charge_purchase(COST_WIRE, machine)
+	else:
+		_consume_inventory_pending()
 	_prepaid_wire = false
 	machine.register_signal_wire(wire)
 	active_machine = machine
@@ -1260,6 +1289,8 @@ func _commit_pipe_click(world_pos: Vector2) -> void:
 		return
 	if not _prepaid_pipe:
 		_charge_purchase(COST_PIPE, machine)
+	else:
+		_consume_inventory_pending()
 	_prepaid_pipe = false
 	machine.register_pipe(pipe)
 	active_machine = machine
@@ -1969,6 +2000,10 @@ func _place_part_in_machine(
 		print("Insufficient Funds!")
 		return false
 
+	if not BuildPart.placement_is_valid(part, place_pos, place_rot):
+		print("Could not place — use connection points, not inside other parts.")
+		return false
+
 	var connect_target: BuildPart = null
 	if part.requires_edge_snap_placement():
 		var cursor := get_global_mouse_position()
@@ -1988,7 +2023,11 @@ func _place_part_in_machine(
 
 	if not _preview_is_prepaid and cost > 0.0:
 		_charge_purchase(cost, active_machine)
+	elif _inventory_slot_pending >= 0:
+		part_inventory.remove_from_slot(_inventory_slot_pending)
+		_inventory_slot_pending = -1
 	_preview_is_prepaid = false
+	_prepaid_item_id = ""
 
 	part.mode = BuildPart.PartMode.CONSTRUCTION
 	part.collision_layer = BuildPart.LAYER_BUILD
@@ -2132,31 +2171,22 @@ func _update_part_preview_transform() -> void:
 				_preview_edge_snap_active = false
 			current_preview_node.apply_edge_snap_result(snap, mouse, _preview_edge_rot)
 			_hide_snap_edge_preview()
-		if snap.get("valid", false):
+		var edge_pos: Vector2 = snap.get("position", mouse)
+		var edge_rot: float = snap.get("rotation", current_preview_node.rotation)
+		if BuildPart.placement_is_valid(current_preview_node, edge_pos, edge_rot):
 			current_preview_node.modulate = Color(0.55, 1.0, 0.65, 0.55)
 		else:
 			current_preview_node.modulate = Color(1.0, 0.38, 0.32, 0.55)
 	else:
 		_hide_snap_edge_preview()
 		current_preview_node.global_position = mouse
-		var ghost_poly := current_preview_node.get_world_polygon_at(
-			mouse, current_preview_node.rotation
-		)
 		var rot := current_preview_node.rotation
-		var partner := BuildPart.find_overlap_partner(mouse, rot, current_preview_node)
-		if partner != null:
+		if BuildPart.placement_is_valid(current_preview_node, mouse, rot):
+			current_preview_node.modulate = Color(0.55, 1.0, 0.65, 0.55)
+		elif BuildPart.find_overlap_partner(mouse, rot, current_preview_node) != null:
 			current_preview_node.modulate = Color(0.55, 1.0, 0.65, 0.55)
 		else:
-			var near := BuildPart.find_nearest_construction_part(
-				mouse,
-				rot,
-				current_preview_node,
-				16.0
-			)
-			if near != null and not BuildPart.parts_bonded(current_preview_node, near):
-				current_preview_node.modulate = Color(1.0, 0.38, 0.32, 0.55)
-			else:
-				current_preview_node.modulate = Color(1.0, 1.0, 1.0, 0.5)
+			current_preview_node.modulate = Color(1.0, 0.38, 0.32, 0.55)
 
 
 func _apply_drag_placement(part: BuildPart, world_pos: Vector2) -> void:
@@ -2201,9 +2231,23 @@ func _deploy_preview_node() -> void:
 		return
 
 	var part := current_preview_node
-	part.set_selected(false)
 	var place_pos := part.global_position
 	var place_rot := part.rotation
+	if part.requires_edge_snap_placement():
+		var snap := BuildPart.try_edge_snap_placement(
+			part,
+			get_global_mouse_position(),
+			part.get_edge_snap_hint_rotation(),
+			get_global_mouse_position()
+		)
+		if snap.get("valid", false):
+			place_pos = snap.get("position", place_pos)
+			place_rot = snap.get("rotation", place_rot)
+	if not BuildPart.placement_is_valid(part, place_pos, place_rot):
+		print("Could not place — use connection points, not inside other parts.")
+		return
+
+	part.set_selected(false)
 	var cost := pending_cost
 
 	if not _place_part_in_machine(part, place_pos, place_rot, cost):
@@ -2490,7 +2534,7 @@ func _update_hint_label() -> void:
 				pc_hint = "[F] sit in seat · "
 			hint_label.text = (
 				pc_hint
-				+ "[E] unpack crate / edit · RMB release machine · [F] PC at desk"
+				+ "[E] unpack crate → inventory · [1-9 Q -] equip · RMB release · [F] PC"
 			)
 
 
@@ -2669,21 +2713,11 @@ func _on_delivery_landed(crate: DeliveryCrate) -> void:
 
 
 func _on_crate_unpacked(item_id: String) -> void:
+	part_inventory.add_item(item_id, 1)
 	var item := PartCatalog.get_item(item_id)
-	var special := str(item.get("special", ""))
-	if special == "rope":
-		_prepaid_rope = true
-		_begin_rope_placement()
-		return
-	if special == "wire" or special == "power_wire":
-		_prepaid_wire = true
-		_begin_wire_placement()
-		return
-	if special == "pipe":
-		_prepaid_pipe = true
-		_begin_pipe_placement()
-		return
-	_begin_prepaid_part_preview(item_id)
+	var name := str(item.get("name", item_id))
+	print("Unpacked ", name, " → inventory. Press a hotkey [1-9 Q -] to equip.")
+	_update_hint_label()
 
 
 func _begin_prepaid_part_preview(item_id: String) -> void:
@@ -2779,3 +2813,189 @@ func _rotate_selected_parts(degrees: float) -> void:
 			active_machine = machine
 	_sync_fusion_marker_visibility()
 	_update_hint_label()
+
+func _hotkey_slot_index(keycode: Key) -> int:
+	match keycode:
+		KEY_1: return 0
+		KEY_2: return 1
+		KEY_3: return 2
+		KEY_4: return 3
+		KEY_5: return 4
+		KEY_6: return 5
+		KEY_7: return 6
+		KEY_8: return 7
+		KEY_9: return 8
+		KEY_Q: return 9
+		KEY_MINUS: return 10
+		_: return -1
+
+
+func _try_inventory_hotkey(keycode: Key) -> void:
+	var slot := _hotkey_slot_index(keycode)
+	if slot < 0:
+		return
+	part_inventory.select_slot(slot)
+	var item_id := part_inventory.get_slot_item(slot)
+	if item_id.is_empty():
+		print("Inventory slot ", slot + 1, " is empty.")
+		_update_hint_label()
+		return
+	_equip_inventory_slot(slot, item_id)
+
+
+func _equip_inventory_slot(slot: int, item_id: String) -> void:
+	_cancel_preview()
+	_inventory_slot_pending = slot
+	_preview_is_prepaid = true
+	_prepaid_item_id = item_id
+	var item := PartCatalog.get_item(item_id)
+	var special := str(item.get("special", ""))
+	if special == "rope":
+		_prepaid_rope = true
+		_begin_rope_placement()
+		return
+	if special == "wire":
+		_prepaid_wire = true
+		_begin_wire_placement()
+		return
+	if special == "pipe":
+		_prepaid_pipe = true
+		_begin_pipe_placement()
+		return
+	_begin_prepaid_part_preview(item_id)
+
+
+func _consume_inventory_pending() -> void:
+	if _inventory_slot_pending < 0:
+		return
+	part_inventory.remove_from_slot(_inventory_slot_pending)
+	_inventory_slot_pending = -1
+	_update_hint_label()
+
+
+func _export_active_blueprint() -> String:
+	var machine := active_machine
+	if machine == null or not is_instance_valid(machine):
+		for node in get_tree().get_nodes_in_group("machines"):
+			var m := node as Machine
+			if m != null and m.state == Machine.State.CONSTRUCTION and not m.parts.is_empty():
+				machine = m
+				break
+	if machine == null or machine.parts.is_empty():
+		return ""
+	return BuildBlueprintScript.export_machine(machine)
+
+
+func _import_blueprint_code(code: String) -> bool:
+	var data := BuildBlueprintScript.parse_code(code)
+	if data.is_empty():
+		print("Invalid build code.")
+		return false
+
+	var parts_list: Array = data.get("parts", [])
+	if parts_list.is_empty():
+		print("Build code has no parts.")
+		return false
+
+	_try_enter_edit_mode_at_mouse(false)
+	var spawn := get_global_mouse_position()
+	var machine := _create_machine()
+	var built: Array[BuildPart] = []
+
+	for entry in parts_list:
+		if not entry is Dictionary:
+			continue
+		var part_entry: Dictionary = entry
+		var scene_path := str(part_entry.get("scene", ""))
+		var scene := _packed_scene_for_path(scene_path)
+		if scene == null:
+			continue
+		var part := scene.instantiate() as BuildPart
+		if part == null:
+			continue
+		add_child(part)
+		var offset_arr: Array = part_entry.get("offset", [0, 0])
+		var pos := spawn + Vector2(float(offset_arr[0]), float(offset_arr[1]))
+		var rot := float(part_entry.get("rot", 0.0))
+		var state: Dictionary = part_entry.get("state", {})
+		part.apply_placement_state(state)
+		machine.add_part(part, built.is_empty(), null, pos, rot, true)
+		built.append(part)
+
+	for conn_entry in data.get("connections", []):
+		if not conn_entry is Dictionary:
+			continue
+		var c: Dictionary = conn_entry
+		var ia := int(c.get("a", -1))
+		var ib := int(c.get("b", -1))
+		if ia < 0 or ib < 0 or ia >= built.size() or ib >= built.size():
+			continue
+		machine.set_connection_kind(built[ia], built[ib], int(c.get("kind", 0)))
+
+	for rope_entry in data.get("ropes", []):
+		if not rope_entry is Dictionary:
+			continue
+		var r: Dictionary = rope_entry
+		var ia := int(r.get("a", -1))
+		var ib := int(r.get("b", -1))
+		if ia < 0 or ib < 0 or ia >= built.size() or ib >= built.size():
+			continue
+		var la: Array = r.get("local_a", [0, 0])
+		var lb: Array = r.get("local_b", [0, 0])
+		var ep_a := {
+			"part": built[ia],
+			"point": built[ia].to_global(Vector2(float(la[0]), float(la[1]))),
+		}
+		var ep_b := {
+			"part": built[ib],
+			"point": built[ib].to_global(Vector2(float(lb[0]), float(lb[1]))),
+		}
+		var rope := RopeScript.create_between(
+			self, ep_a, ep_b, machine, float(r.get("rest", 64.0))
+		)
+		if rope != null:
+			machine.register_rope(rope)
+
+	for wire_entry in data.get("signal_wires", []):
+		if not wire_entry is Dictionary:
+			continue
+		var w: Dictionary = wire_entry
+		var ia := int(w.get("src", -1))
+		var ib := int(w.get("tgt", -1))
+		if ia < 0 or ib < 0 or ia >= built.size() or ib >= built.size():
+			continue
+		var wire := SignalWireScript.create_between(self, built[ia], built[ib], machine)
+		if wire != null and wire is SignalWire:
+			(wire as SignalWire).cosmetic_color_index = int(w.get("color", 0))
+			machine.register_signal_wire(wire)
+
+	for wire_entry in data.get("power_wires", []):
+		if not wire_entry is Dictionary:
+			continue
+		var w: Dictionary = wire_entry
+		var ia := int(w.get("src", -1))
+		var ib := int(w.get("tgt", -1))
+		if ia < 0 or ib < 0 or ia >= built.size() or ib >= built.size():
+			continue
+		var wire := PowerWireScript.create_between(self, built[ia], built[ib], machine)
+		if wire != null:
+			machine.register_power_wire(wire)
+
+	for pipe_entry in data.get("pipes", []):
+		if not pipe_entry is Dictionary:
+			continue
+		var p: Dictionary = pipe_entry
+		var ia := int(p.get("src", -1))
+		var ib := int(p.get("tgt", -1))
+		if ia < 0 or ib < 0 or ia >= built.size() or ib >= built.size():
+			continue
+		var pipe := PipeLinkScript.create_between(self, built[ia], built[ib], machine)
+		if pipe != null:
+			machine.register_pipe(pipe)
+
+	active_machine = machine
+	if contracts != null:
+		contracts.bind_machine(machine)
+	print("Imported build with ", built.size(), " parts.")
+	_update_hint_label()
+	return true
