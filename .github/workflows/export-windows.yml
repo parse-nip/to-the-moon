@@ -1,0 +1,91 @@
+# Build a Windows .exe when changes land on master (including merged PRs).
+# Artifacts: Actions run → Artifacts tab. Releases: tagged download per build.
+name: Export Windows
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    types: [closed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: export-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.6.2"
+  GODOT_RELEASE: "stable"
+  EXPORT_PRESET: "Windows Desktop"
+  EXPORT_PATH: "build/ToTheMoon.exe"
+
+jobs:
+  export:
+    runs-on: windows-latest
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.merged == true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Godot editor and export templates
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }}"
+          $installDir = Join-Path $env:RUNNER_TEMP "godot"
+          New-Item -ItemType Directory -Force -Path $installDir, "build" | Out-Null
+
+          $editorZip = "Godot_v${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }}_win64.exe.zip"
+          $editorUrl = "https://github.com/godotengine/godot/releases/download/$tag/$editorZip"
+          Invoke-WebRequest -Uri $editorUrl -OutFile (Join-Path $installDir $editorZip)
+          Expand-Archive -Path (Join-Path $installDir $editorZip) -DestinationPath $installDir -Force
+
+          $godotExe = Get-ChildItem -Path $installDir -Filter "Godot_v*.exe" | Select-Object -First 1
+          if (-not $godotExe) { throw "Godot editor binary not found after unzip." }
+          "GODOT_EXE=$($godotExe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+          $templatesTpz = "Godot_v${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }}_export_templates.tpz"
+          $templatesUrl = "https://github.com/godotengine/godot/releases/download/$tag/$templatesTpz"
+          $tpzPath = Join-Path $installDir $templatesTpz
+          Invoke-WebRequest -Uri $templatesUrl -OutFile $tpzPath
+
+          $templatesDir = Join-Path $env:APPDATA "Godot/export_templates/${{ env.GODOT_VERSION }}.${{ env.GODOT_RELEASE }}"
+          New-Item -ItemType Directory -Force -Path $templatesDir | Out-Null
+          $tpzZip = "$tpzPath.zip"
+          Copy-Item -Path $tpzPath -Destination $tpzZip -Force
+          Expand-Archive -Path $tpzZip -DestinationPath $templatesDir -Force
+
+      - name: Export release build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & $env:GODOT_EXE --headless --path "${{ github.workspace }}" --export-release "${{ env.EXPORT_PRESET }}" "${{ env.EXPORT_PATH }}"
+          if (-not (Test-Path "${{ env.EXPORT_PATH }}")) {
+            throw "Export failed: ${{ env.EXPORT_PATH }} was not created."
+          }
+          (Get-Item "${{ env.EXPORT_PATH }}").Length
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ToTheMoon-Windows-${{ github.sha }}
+          path: ${{ env.EXPORT_PATH }}
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-${{ github.sha }}
+          name: Windows build (${{ github.sha }})
+          body: |
+            Automated Windows export from `${{ github.ref_name }}` @ `${{ github.sha }}`.
+
+            Download **ToTheMoon.exe** below, or find this build under Actions → Artifacts.
+          files: ${{ env.EXPORT_PATH }}
+          generate_release_notes: true
+          make_latest: true
