@@ -41,15 +41,3 @@ func get_joint_anchor_with(other: BuildPart) -> Vector2:
 func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 	if integrate_as_edge_mount(state):
 		return
-
-	if mode != PartMode.LIVE:
-		return
-	if machine is Machine and not (machine as Machine).allows_player_interaction():
-		return
-
-	if state.linear_velocity.length() < MIN_SPEED:
-		return
-
-	var body_up := -state.transform.y
-	var tilt := body_up.angle_to(Vector2.UP)
-	state.apply_torque(-tilt * ALIGN_TORQUE - state.angular_velocity * ANGULAR_DAMP_BONUS)

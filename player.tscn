@@ -5,6 +5,7 @@
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_sh265"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_sh265"]
+size = Vector2(20, 20)
 
 [node name="Player" type="RigidBody2D" unique_id=1244384147 groups=["player"]]
 collision_layer = 4

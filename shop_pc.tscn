@@ -14,12 +14,3 @@ script = ExtResource("1_shop")
 shape = SubResource("RectangleShape2D_shop")
 
 [node name="Desk" type="Node2D" parent="."]
-
-[node name="Prompt" type="Label" parent="."]
-offset_left = -90.0
-offset_top = -58.0
-offset_right = 90.0
-offset_bottom = -38.0
-theme_override_font_sizes/font_size = 12
-text = "Workshop PC — [F]"
-horizontal_alignment = 1

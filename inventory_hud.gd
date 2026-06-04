@@ -59,8 +59,8 @@ func _refresh() -> void:
 			lbl.modulate = Color(0.55, 0.55, 0.55, 0.65)
 		else:
 			var short_name := _inventory.slot_label(i)
-			if short_name.length() > 10:
-				short_name = short_name.substr(0, 9) + "…"
+			if short_name.length() > 12:
+				short_name = short_name.substr(0, 11) + "…"
 			lbl.text = "[%s]\n%s" % [key, short_name]
 			if i == _inventory.selected_slot:
 				lbl.modulate = Color(0.55, 1.0, 0.7, 1.0)

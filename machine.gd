@@ -71,6 +71,31 @@ func _physics_process(delta: float) -> void:
 		return
 	sync_control_signals()
 	sync_power_networks(delta)
+	_apply_fin_stabilization(delta)
+
+
+func _apply_fin_stabilization(delta: float) -> void:
+	if state != State.LIVE or root_part == null or not is_instance_valid(root_part):
+		return
+
+	var speed := root_part.linear_velocity.length()
+	const MIN_SPEED := 40.0
+	if speed < MIN_SPEED:
+		return
+
+	var body_up := -root_part.global_transform.y
+	var tilt := body_up.angle_to(Vector2.UP)
+	var torque := -tilt * 420.0 - root_part.angular_velocity * 2.8
+
+	var fin_count := 0
+	for part in parts:
+		if is_instance_valid(part) and part is FinPart and part.is_edge_mounted():
+			fin_count += 1
+
+	if fin_count <= 0:
+		return
+
+	root_part.apply_torque(torque * float(fin_count))
 
 
 func _set_all_propulsion_active(active: bool) -> void:
@@ -1665,8 +1690,35 @@ func reopen_construction() -> void:
 	enter_edit_mode()
 
 
+func _restore_compound_parts() -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	var main := tree.current_scene
+	if main == null:
+		return
+
+	var to_split: Array[BuildPart] = []
+	for part in parts:
+		if is_instance_valid(part) and part.has_absorbed_chunks():
+			to_split.append(part)
+
+	for survivor in to_split:
+		if not is_instance_valid(survivor):
+			continue
+		var spawned := survivor.explode_absorbed_chunks(main)
+		for chunk in spawned:
+			if chunk == null or not is_instance_valid(chunk):
+				continue
+			if chunk not in parts:
+				parts.append(chunk)
+			chunk.enter_construction(self)
+			_register_global_overlaps(chunk)
+
+
 func enter_edit_mode() -> void:
 	if state == State.CONSTRUCTION:
+		_restore_compound_parts()
 		_prune_non_touching_connections()
 		_rebuild_missing_markers()
 		update_marker_visibility_for_selection([])
@@ -1683,6 +1735,8 @@ func enter_edit_mode() -> void:
 	for rope in _ropes:
 		if is_instance_valid(rope) and rope.has_method("freeze_rope"):
 			rope.freeze_rope()
+
+	_restore_compound_parts()
 
 	for part in parts:
 		if is_instance_valid(part):
@@ -1832,14 +1886,25 @@ func _centroid() -> Vector2:
 	return sum / float(maxi(count, 1))
 
 
+func get_blueprint_origin() -> Vector2:
+	return _centroid()
+
+
 func export_blueprint_dict() -> Dictionary:
 	var origin := _centroid()
 	var parts_data: Array = []
 	var index_of: Dictionary = {}
 
+	var export_parts: Array[BuildPart] = []
 	for part in parts:
-		if not is_instance_valid(part):
-			continue
+		if is_instance_valid(part):
+			export_parts.append(part)
+	export_parts.sort_custom(
+		func(a: BuildPart, b: BuildPart) -> bool:
+			return a.get_instance_id() < b.get_instance_id()
+	)
+
+	for part in export_parts:
 		var scene_path := part.scene_file_path
 		if scene_path.is_empty():
 			continue

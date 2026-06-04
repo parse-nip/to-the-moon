@@ -10,7 +10,10 @@ var dollars: float = 0.0
 # Track the absolute lowest Y coordinate (highest altitude) reached so far
 var peak_y_milestone: float = 0.0
 
-func track_earnings(current_y: float, vertical_velocity: float) -> void:
+func track_earnings(current_y: float, vertical_velocity: float, count_climb: bool = true) -> void:
+	if not count_climb:
+		peak_y_milestone = current_y
+		return
 	# CASE 1: Stationary or Falling down
 	if vertical_velocity >= 0:
 		peak_y_milestone = current_y

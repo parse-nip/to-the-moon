@@ -28,6 +28,11 @@ static func parse_code(code: String) -> Dictionary:
 		json_bytes = Marshalls.base64_to_raw(trimmed)
 	var text := json_bytes.get_string_from_utf8()
 	var parsed: Variant = JSON.parse_string(text)
-	if parsed is Dictionary:
-		return parsed
-	return {}
+	if not parsed is Dictionary:
+		push_error("BuildBlueprint: invalid JSON payload.")
+		return {}
+	var data: Dictionary = parsed
+	if not data.has("parts"):
+		push_error("BuildBlueprint: missing parts array.")
+		return {}
+	return data

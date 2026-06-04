@@ -10,7 +10,6 @@ const ESCAPE_BIN_STEPS := 16
 const OVERLAP_BLOCK_RATIO := 0.42
 
 const Poly := preload("res://part_polygon.gd")
-const Placement := preload("res://part_placement.gd")
 
 
 static func max_gap(mount: BuildPart) -> float:
@@ -232,10 +231,10 @@ static func snap_to_edge(
 	if preserve_rotation:
 		face_rot = body_rot
 	var pos := _resolve_flush_position(mount, target_polys, body_pos, face_rot, outward)
-	if _zones_blocked_against(mount, pos, face_rot, target_polys):
+	var mount_poly := mount.get_snap_polygon_at(pos, face_rot)
+	if Poly.placement_blocked_against(mount_poly, target_polys, OVERLAP_BLOCK_RATIO):
 		return result
 
-	var mount_poly := mount.get_snap_polygon_at(pos, face_rot)
 	if Poly.min_distance_among(mount_poly, target_polys) > max_gap(mount):
 		return result
 
@@ -261,11 +260,12 @@ static func _resolve_flush_position(
 
 	var pos := start_pos + outward * escape
 	for _i in 64:
-		if _zones_blocked_against(mount, pos, rot, target_polys):
+		var mount_poly := mount.get_snap_polygon_at(pos, rot)
+		if Poly.placement_blocked_against(mount_poly, target_polys, OVERLAP_BLOCK_RATIO):
 			pos += outward * PUSH_STEP
 			continue
 
-		var gap := _zone_gap_to_targets(mount, pos, rot, target_polys)
+		var gap := Poly.min_distance_among(mount_poly, target_polys)
 		if gap <= Poly.TOUCH_EPSILON:
 			break
 

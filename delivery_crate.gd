@@ -1,10 +1,11 @@
 extends Area2D
 class_name DeliveryCrate
 
+const WorldDrawText = preload("res://world_draw_text.gd")
+
 signal unpacked(item_id: String)
 
 var item_id: String = ""
-var _label: Label
 var _player_near := false
 
 
@@ -21,13 +22,6 @@ func configure(p_item_id: String) -> void:
 	rect.size = Vector2(36, 36)
 	shape.shape = rect
 	add_child(shape)
-
-	_label = Label.new()
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label.position = Vector2(-60, -38)
-	_label.custom_minimum_size = Vector2(120, 0)
-	add_child(_label)
-	_refresh_label()
 	queue_redraw()
 
 
@@ -56,24 +50,18 @@ func unpack() -> void:
 func _on_body_entered(body: Node2D) -> void:
 	if body.is_in_group("player"):
 		_player_near = true
-		_refresh_label()
+		queue_redraw()
 
 
 func _on_body_exited(body: Node2D) -> void:
 	if body.is_in_group("player"):
 		_player_near = false
-		_refresh_label()
+		queue_redraw()
 
 
-func _refresh_label() -> void:
-	if _label == null:
-		return
+func _display_name() -> String:
 	var item := PartCatalog.get_item(item_id)
-	var name := str(item.get("name", item_id))
-	if _player_near:
-		_label.text = "[E] Unpack\n" + name
-	else:
-		_label.text = name
+	return str(item.get("name", item_id))
 
 
 func _draw() -> void:
@@ -81,3 +69,8 @@ func _draw() -> void:
 	draw_rect(Rect2(-16, -16, 32, 32), Color(0.58, 0.4, 0.22))
 	draw_line(Vector2(-10, -4), Vector2(10, -4), Color(0.35, 0.25, 0.15), 2.0)
 	draw_line(Vector2(-10, 4), Vector2(10, 4), Color(0.35, 0.25, 0.15), 2.0)
+	var lines := PackedStringArray()
+	if _player_near:
+		lines.append("[E] Unpack")
+	lines.append(_display_name())
+	WorldDrawText.draw_lines_centered(self, lines, Vector2(0, -34))

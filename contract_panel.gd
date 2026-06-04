@@ -30,8 +30,22 @@ func _refresh_static() -> void:
 		_body.text = "Open Mail on the PC [F] to accept a job."
 		_progress.text = "Spend tracked when a contract is accepted."
 		return
-	_title.text = "Contract: " + str(accepted.get("title", ""))
+	var diff := ""
+	if _contracts != null:
+		diff = _contracts.difficulty_label(accepted)
+	var diff_txt := (" [" + diff + "]") if not diff.is_empty() else ""
+	_title.text = (
+		"Contract (Tier "
+		+ str(int(accepted.get("tier", 0)))
+		+ diff_txt
+		+ "): "
+		+ str(accepted.get("title", ""))
+	)
 	_body.text = str(accepted.get("description", ""))
+	if accepted.has("from"):
+		_body.text = "From: " + str(accepted.get("from", "")) + "\n\n" + _body.text
+	if _contracts != null:
+		_body.text += "\n\n" + _contracts.career_summary() + "."
 	_progress.text = (
 		"Spend: $0 / $"
 		+ str(int(accepted.get("max_spend", 0)))
@@ -55,7 +69,10 @@ func _on_contract_progress(_cid: String, progress: Dictionary) -> void:
 	if not spend_ok:
 		spend_txt += " (over budget!)"
 	var alt_txt := str(int(floor(alt))) + " m / " + str(int(goal)) + " m"
+	var career := str(progress.get("career", ""))
 	_progress.text = "Spend: " + spend_txt + " · Alt: " + alt_txt
+	if not career.is_empty():
+		_progress.text += " · " + career
 
 
 func _on_contract_completed(_cid: String, reward: float) -> void:

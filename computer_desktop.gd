@@ -10,6 +10,8 @@ var _budget: BuildBudget
 var _contracts: Contracts
 var _shop: BigRainforestShop
 var _email: ContractEmailApp
+var _build_share: BuildShareApp
+var _save_game: SaveGameApp
 
 var _desktop_panel: PanelContainer
 var _icon_grid: GridContainer
@@ -42,6 +44,12 @@ func setup_build_share(share_app: BuildShareApp) -> void:
 		_build_share.closed.connect(_on_share_closed)
 
 
+func setup_save_game(save_app: SaveGameApp) -> void:
+	_save_game = save_app
+	if _save_game != null and not _save_game.closed.is_connected(_on_save_closed):
+		_save_game.closed.connect(_on_save_closed)
+
+
 func open_desktop() -> void:
 	show()
 	_show_desktop_home()
@@ -54,6 +62,8 @@ func close_desktop() -> void:
 		_email.close_inbox()
 	if _build_share != null and _build_share.is_open():
 		_build_share.close_app()
+	if _save_game != null and _save_game.is_open():
+		_save_game.close_app()
 	hide()
 	closed.emit()
 
@@ -64,6 +74,7 @@ func is_open() -> bool:
 		or (_shop != null and _shop.is_open())
 		or (_email != null and _email.is_open())
 		or (_build_share != null and _build_share.is_open())
+		or (_save_game != null and _save_game.is_open())
 	)
 
 
@@ -117,7 +128,7 @@ func _build_ui() -> void:
 	header.add_child(close_btn)
 
 	_hint_label = Label.new()
-	_hint_label.text = "Choose an app — order parts or pick contracts from Mail."
+	_hint_label.text = "Workshop mail — accept contracts here. Press [B] to shop anywhere."
 	_hint_label.add_theme_font_size_override("font_size", 14)
 	_hint_label.add_theme_color_override("font_color", Color(0.35, 0.35, 0.35))
 	vbox.add_child(_hint_label)
@@ -130,22 +141,10 @@ func _build_ui() -> void:
 	vbox.add_child(_icon_grid)
 
 	_add_app_icon(
-		"Big Rainforest",
-		"Parts & fuel store\nParachute delivery",
-		Color(0.12, 0.38, 0.22),
-		_open_shop_app
-	)
-	_add_app_icon(
 		"Mail",
-		"Contract inbox\nAccept or decline jobs",
+		"Job offers & contracts\nRead mail, accept or decline",
 		Color(0.18, 0.28, 0.52),
 		_open_mail_app
-	)
-	_add_app_icon(
-		"Build Share",
-		"Export & import builds\nShare codes with friends",
-		Color(0.52, 0.28, 0.62),
-		_open_share_app
 	)
 
 
@@ -198,12 +197,36 @@ func _open_mail_app() -> void:
 	_email.open_inbox()
 
 
+func _open_share_app() -> void:
+	if _build_share == null:
+		return
+	_hide_desktop_home()
+	_build_share.open_app()
+
+
+func _open_save_app() -> void:
+	if _save_game == null:
+		return
+	_hide_desktop_home()
+	_save_game.open_app()
+
+
 func _on_shop_closed() -> void:
 	if visible:
 		_show_desktop_home()
 
 
 func _on_email_closed() -> void:
+	if visible:
+		_show_desktop_home()
+
+
+func _on_share_closed() -> void:
+	if visible:
+		_show_desktop_home()
+
+
+func _on_save_closed() -> void:
 	if visible:
 		_show_desktop_home()
 
@@ -216,6 +239,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _email != null and _email.is_open():
 		return
 	if _build_share != null and _build_share.is_open():
+		return
+	if _save_game != null and _save_game.is_open():
 		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()

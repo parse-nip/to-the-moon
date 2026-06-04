@@ -26,6 +26,8 @@ const PARACHUTE_SCENE = preload("res://parachute.tscn")
 const ALTITUDE_TRIGGER_SCENE = preload("res://altitude_trigger.tscn")
 const SEAT_SCENE = preload("res://seat.tscn")
 const LANDING_LEG_SCENE = preload("res://landing_leg.tscn")
+const LADDER_SCENE = preload("res://ladder.tscn")
+const DOOR_SCENE = preload("res://door.tscn")
 const RopeScript = preload("res://rope.gd")
 const SignalWireScript = preload("res://signal_wire.gd")
 const PowerWireScript = preload("res://power_wire.gd")
@@ -35,6 +37,7 @@ const PartInventoryScript = preload("res://part_inventory.gd")
 const InventoryHudScript = preload("res://inventory_hud.gd")
 const BuildShareAppScript = preload("res://build_share_app.gd")
 const BuildBlueprintScript = preload("res://build_blueprint.gd")
+const SaveGameAppScript = preload("res://save_game_app.gd")
 
 const COST_ROCK = 1.0
 const COST_PLANK = 5.0
@@ -65,6 +68,8 @@ const COST_PARACHUTE = 6.0
 const COST_ALTITUDE_TRIGGER = 7.0
 const COST_SEAT = 5.0
 const COST_LANDING_LEG = 4.0
+const COST_LADDER = 4.0
+const COST_DOOR = 6.0
 const STARTING_CASH := 300.0
 const PREVIEW_SCALE_STEP := 1.08
 const SEAT_INTERACT_RADIUS := 72.0
@@ -96,6 +101,8 @@ const SCENE_COSTS := {
 	"res://altitude_trigger.tscn": COST_ALTITUDE_TRIGGER,
 	"res://seat.tscn": COST_SEAT,
 	"res://landing_leg.tscn": COST_LANDING_LEG,
+	"res://ladder.tscn": COST_LADDER,
+	"res://door.tscn": COST_DOOR,
 }
 
 const SCENE_PACKED := {
@@ -124,13 +131,18 @@ const SCENE_PACKED := {
 	"res://altitude_trigger.tscn": ALTITUDE_TRIGGER_SCENE,
 	"res://seat.tscn": SEAT_SCENE,
 	"res://landing_leg.tscn": LANDING_LEG_SCENE,
+	"res://ladder.tscn": LADDER_SCENE,
+	"res://door.tscn": DOOR_SCENE,
 }
+
+var _shop_deliver_at_player := false
 
 @onready var player: RigidBody2D = $Player
 @onready var player_wallet: Wallet = $Player/Wallet
 @onready var cash_label: Label = $UI/CashLabel
 @onready var hint_label: Label = $UI/HintLabel
 @onready var altitude_hud: AltitudeHud = $UI/AltitudeHud
+@onready var levitation_hud: LevitationHud = $UI/LevitationHud
 @onready var contract_panel: ContractPanel = $UI/ContractPanel
 @onready var plains: PlainsStage = $Plains
 
@@ -149,6 +161,7 @@ var _inventory_slot_pending := -1
 var part_inventory: PartInventory
 var inventory_hud: InventoryHud
 var build_share: BuildShareApp
+var save_game_app: SaveGameApp
 
 var current_preview_node: BuildPart = null
 var pending_cost: float = 0.0
@@ -190,6 +203,8 @@ var _wire_preview_dot_a: Node2D = null
 var _wire_preview_dot_b: Node2D = null
 var _preview_edge_rot: float = 0.0
 var _preview_edge_snap_active := false
+var _preview_snap_partner: BuildPart = null
+var _preview_can_place := false
 var _snap_edge_preview: Line2D = null
 
 
@@ -220,6 +235,11 @@ func _ready() -> void:
 	add_child(build_share)
 	computer.setup_build_share(build_share)
 
+	save_game_app = SaveGameAppScript.new()
+	save_game_app.setup(self)
+	add_child(save_game_app)
+	computer.setup_save_game(save_game_app)
+
 	player_wallet.cash_changed.connect(_on_wallet_cash_changed)
 	player_wallet.dollars = STARTING_CASH
 	_on_wallet_cash_changed(player_wallet.dollars)
@@ -229,12 +249,15 @@ func _ready() -> void:
 
 	if plains != null:
 		player.global_position = plains.spawn_position
+		call_deferred("_snap_floating_delivery_crates")
 		if altitude_hud != null:
 			altitude_hud.bind_player(player, plains.get_sea_level_y())
+		if levitation_hud != null:
+			levitation_hud.bind_player(player)
 		for node in plains.get_children():
 			if node is ShopPC:
 				_shop_pc = node as ShopPC
-				_shop_pc.shop_requested.connect(_open_computer)
+				_shop_pc.shop_requested.connect(_open_contracts_desktop)
 				break
 
 	var game_camera := get_node_or_null("GameCamera") as Camera2D
@@ -278,6 +301,9 @@ func _process(_delta: float) -> void:
 		return
 
 	if build_share != null and build_share.is_open():
+		return
+
+	if save_game_app != null and save_game_app.is_open():
 		return
 
 	if shop != null and shop.is_open():
@@ -375,14 +401,34 @@ func _set_hovered_rope(rope: Rope) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.is_echo():
+		if _try_global_hotkey(event.keycode):
+			return
+
 	if computer != null and computer.is_open():
 		return
 
 	if build_share != null and build_share.is_open():
 		return
 
+	if save_game_app != null and save_game_app.is_open():
+		return
+
 	if shop != null and shop.is_open():
 		return
+
+	if (
+		event is InputEventMouseButton
+		and event.pressed
+		and event.button_index == MOUSE_BUTTON_LEFT
+		and current_preview_node == null
+		and not rope_placing
+		and not wire_placing
+		and not pipe_placing
+	):
+		if _try_click_world_interactables(get_global_mouse_position()):
+			get_viewport().set_input_as_handled()
+			return
 
 	if rope_placing:
 		_handle_rope_input(event)
@@ -431,13 +477,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 					if _try_toggle_seat_control():
 						return
-					_open_computer()
+					_open_contracts_desktop()
 				KEY_R:
 					get_viewport().set_input_as_handled()
 					_rotate_selected_parts(15.0)
-				KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_MINUS, KEY_Q:
-					get_viewport().set_input_as_handled()
-					_try_inventory_hotkey(event.keycode)
 
 		if _try_adjust_hovered_rope_length(event):
 			return
@@ -456,6 +499,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
+				var mouse_event := event as InputEventMouseButton
 				var resize_target: BuildPart = active_part
 				if resize_target != null and is_instance_valid(resize_target):
 					var handle := resize_target.get_resize_handle_at(get_global_mouse_position())
@@ -472,8 +516,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 					var machine := part.machine as Machine
 					if machine != null and machine.state != Machine.State.CONSTRUCTION:
-						machine.enter_edit_mode()
-						active_machine = machine
+						if mouse_event.double_click:
+							machine.enter_edit_mode()
+							active_machine = machine
+							_update_hint_label()
+						return
 					if event.shift_pressed:
 						_toggle_part_in_selection(part)
 						return
@@ -508,11 +555,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed:
 			if event.button_index == MOUSE_BUTTON_RIGHT:
 				get_viewport().set_input_as_handled()
-				if _try_edit_released_machine_at_mouse():
-					return
-				_arm_active_or_nearest_machine()
+				_handle_right_click()
+				return
 	else:
 		if event is InputEventKey and event.pressed and not event.is_echo():
+			if event.keycode == KEY_ESCAPE:
+				get_viewport().set_input_as_handled()
+				_cancel_preview()
+				return
 			if event.is_command_or_control_pressed() and event.keycode == KEY_V:
 				get_viewport().set_input_as_handled()
 				_paste_from_clipboard()
@@ -545,9 +595,24 @@ func _unhandled_input(event: InputEvent) -> void:
 
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			get_viewport().set_input_as_handled()
-			if _try_edit_released_machine_at_mouse():
-				return
-			_cancel_preview()
+			_handle_right_click()
+			return
+
+
+func _handle_right_click() -> void:
+	# Cancel placement / pending inventory equip first, then edit/release.
+	var had_preview := current_preview_node != null
+	var had_pending := _preview_is_prepaid or _inventory_slot_pending >= 0
+	if had_preview or had_pending:
+		_cancel_preview()
+		_cancel_rope_placement()
+		_cancel_wire_placement()
+		_cancel_power_wire_placement()
+		_cancel_pipe_placement()
+		return
+	if _try_edit_released_machine_at_mouse():
+		return
+	_arm_active_or_nearest_machine()
 
 
 func _handle_rope_input(event: InputEvent) -> void:
@@ -1746,6 +1811,10 @@ func _resolve_part_scene_path(part: BuildPart) -> String:
 		return "res://propulsion.tscn"
 	if part is FinPart:
 		return "res://fin.tscn"
+	if part is LadderPart:
+		return "res://ladder.tscn"
+	if part is DoorPart:
+		return "res://door.tscn"
 	return ""
 
 
@@ -1754,7 +1823,14 @@ func _base_cost_for_scene_path(scene_path: String) -> float:
 
 
 func _packed_scene_for_path(scene_path: String) -> PackedScene:
-	return SCENE_PACKED.get(scene_path, null) as PackedScene
+	if scene_path.is_empty():
+		return null
+	var cached: PackedScene = SCENE_PACKED.get(scene_path, null) as PackedScene
+	if cached != null:
+		return cached
+	if ResourceLoader.exists(scene_path):
+		return load(scene_path) as PackedScene
+	return null
 
 
 func _base_cost_for_part(part: BuildPart) -> float:
@@ -1975,6 +2051,15 @@ func _format_cost(cost: float) -> String:
 	return str(snapped(cost, 0.1))
 
 
+func _print_placement_failure(part: BuildPart) -> void:
+	if part is WheelPart:
+		print("Could not place wheel — press the hub into a beam or frame.")
+	elif part is LadderPart or part is DoorPart:
+		print("Could not place — snap the outside face to a beam edge (green preview).")
+	else:
+		print("Could not place — use connection points, not inside other parts.")
+
+
 func _ensure_construction_edit_for_part(part: BuildPart) -> Machine:
 	var machine := part.machine as Machine
 	if machine != null and machine.state != Machine.State.CONSTRUCTION:
@@ -1994,18 +2079,19 @@ func _place_part_in_machine(
 	place_pos: Vector2,
 	place_rot: float,
 	cost: float,
-	select_after: bool = true
+	select_after: bool = true,
+	snap_partner: BuildPart = null
 ) -> bool:
 	if not _preview_is_prepaid and player_wallet.dollars < cost:
 		print("Insufficient Funds!")
 		return false
 
 	if not BuildPart.placement_is_valid(part, place_pos, place_rot):
-		print("Could not place — use connection points, not inside other parts.")
+		_print_placement_failure(part)
 		return false
 
-	var connect_target: BuildPart = null
-	if part.requires_edge_snap_placement():
+	var connect_target: BuildPart = snap_partner
+	if connect_target == null and part.requires_edge_snap_placement():
 		var cursor := get_global_mouse_position()
 		var hint_rot := part.get_edge_snap_hint_rotation()
 		var snap := BuildPart.try_edge_snap_placement(part, cursor, hint_rot, cursor)
@@ -2013,12 +2099,12 @@ func _place_part_in_machine(
 			print("Could not place — keep the cursor on the outside face of the beam.")
 			return false
 		place_pos = snap.get("position", place_pos)
-		if part is BuildPart and (part as BuildPart).uses_edge_snap_hint_rotation():
+		if part.uses_edge_snap_hint_rotation():
 			place_rot = hint_rot
 		else:
 			place_rot = snap.get("rotation", place_rot)
 		connect_target = snap.get("partner") as BuildPart
-	else:
+	elif connect_target == null:
 		connect_target = BuildPart.find_overlap_partner(place_pos, place_rot, part)
 
 	if not _preview_is_prepaid and cost > 0.0:
@@ -2080,13 +2166,25 @@ func _begin_part_preview(item_scene: PackedScene, cost: float) -> void:
 
 	pending_base_cost = cost
 	pending_cost = cost
-	current_preview_node = item_scene.instantiate() as BuildPart
+	var inst := item_scene.instantiate()
+	if inst == null:
+		push_error("Could not instantiate part preview.")
+		_clear_pending_placement()
+		return
+	if not inst is BuildPart:
+		inst.queue_free()
+		push_error("Part scene must extend BuildPart.")
+		_clear_pending_placement()
+		return
+	current_preview_node = inst as BuildPart
 	add_child(current_preview_node)
 	current_preview_node.set_ghost_preview(true)
 	current_preview_node.set_selected(true)
 	current_preview_node.clear_edge_snap_rotation_memory()
 	_preview_edge_rot = current_preview_node.rotation
 	_preview_edge_snap_active = false
+	_preview_snap_partner = null
+	_preview_can_place = false
 	_refresh_pending_cost()
 
 
@@ -2162,18 +2260,23 @@ func _update_part_preview_transform() -> void:
 		var snap := BuildPart.try_edge_snap_placement(
 			current_preview_node, mouse, _preview_edge_rot, mouse
 		)
+		_preview_snap_partner = null
+		_preview_can_place = false
 		if snap.get("valid", false):
 			_preview_edge_snap_active = true
 			current_preview_node.apply_edge_snap_result(snap, mouse, _preview_edge_rot)
 			_show_snap_edge_preview(snap)
+			_preview_snap_partner = snap.get("partner") as BuildPart
+			var edge_pos: Vector2 = snap.get("position", current_preview_node.global_position)
+			var edge_rot: float = current_preview_node.rotation
+			_preview_can_place = BuildPart.placement_is_valid(
+				current_preview_node, edge_pos, edge_rot
+			)
 		else:
-			if _preview_edge_snap_active:
-				_preview_edge_snap_active = false
+			_preview_edge_snap_active = false
 			current_preview_node.apply_edge_snap_result(snap, mouse, _preview_edge_rot)
 			_hide_snap_edge_preview()
-		var edge_pos: Vector2 = snap.get("position", mouse)
-		var edge_rot: float = snap.get("rotation", current_preview_node.rotation)
-		if BuildPart.placement_is_valid(current_preview_node, edge_pos, edge_rot):
+		if _preview_edge_snap_active and _preview_can_place:
 			current_preview_node.modulate = Color(0.55, 1.0, 0.65, 0.55)
 		else:
 			current_preview_node.modulate = Color(1.0, 0.38, 0.32, 0.55)
@@ -2233,24 +2336,41 @@ func _deploy_preview_node() -> void:
 	var part := current_preview_node
 	var place_pos := part.global_position
 	var place_rot := part.rotation
+	var snap_partner: BuildPart = null
 	if part.requires_edge_snap_placement():
-		var snap := BuildPart.try_edge_snap_placement(
-			part,
-			get_global_mouse_position(),
-			part.get_edge_snap_hint_rotation(),
-			get_global_mouse_position()
-		)
-		if snap.get("valid", false):
-			place_pos = snap.get("position", place_pos)
-			place_rot = snap.get("rotation", place_rot)
-	if not BuildPart.placement_is_valid(part, place_pos, place_rot):
-		print("Could not place — use connection points, not inside other parts.")
+		if not _preview_edge_snap_active or not _preview_can_place:
+			print("Could not place — wait for a green edge snap on a beam.")
+			return
+		place_pos = part.global_position
+		place_rot = part.rotation
+		snap_partner = _preview_snap_partner
+		if snap_partner == null or not is_instance_valid(snap_partner):
+			var snap := BuildPart.try_edge_snap_placement(
+				part, get_global_mouse_position(), _preview_edge_rot, get_global_mouse_position()
+			)
+			if snap.get("valid", false):
+				snap_partner = snap.get("partner") as BuildPart
+				place_pos = snap.get("position", part.global_position)
+				place_rot = part.rotation
+		if snap_partner == null or not is_instance_valid(snap_partner):
+			print("Could not place — snap to a beam edge (green preview).")
+			return
+	elif not BuildPart.placement_is_valid(part, place_pos, place_rot):
+		_print_placement_failure(part)
+		return
+
+	if part.requires_edge_snap_placement():
+		if not BuildPart.placement_is_valid(part, place_pos, place_rot):
+			_print_placement_failure(part)
+			return
+	elif not BuildPart.placement_is_valid(part, place_pos, place_rot):
+		_print_placement_failure(part)
 		return
 
 	part.set_selected(false)
 	var cost := pending_cost
 
-	if not _place_part_in_machine(part, place_pos, place_rot, cost):
+	if not _place_part_in_machine(part, place_pos, place_rot, cost, true, snap_partner):
 		part.set_selected(true)
 		_refresh_pending_cost()
 		return
@@ -2258,24 +2378,31 @@ func _deploy_preview_node() -> void:
 	part.clear_edge_snap_rotation_memory()
 	current_preview_node = null
 	_preview_edge_snap_active = false
+	_preview_snap_partner = null
+	_preview_can_place = false
 	pending_cost = 0.0
 	pending_base_cost = 0.0
 	_update_hint_label()
 
 
 func _cancel_preview() -> void:
-	if current_preview_node == null:
-		return
-
-	current_preview_node.queue_free()
-	current_preview_node = null
+	if current_preview_node != null:
+		current_preview_node.queue_free()
+		current_preview_node = null
+	_clear_pending_placement()
 	_preview_edge_snap_active = false
-	_preview_is_prepaid = false
-	_prepaid_item_id = ""
+	_preview_snap_partner = null
+	_preview_can_place = false
 	_hide_snap_edge_preview()
 	pending_cost = 0.0
 	pending_base_cost = 0.0
 	_update_hint_label()
+
+
+func _clear_pending_placement() -> void:
+	_preview_is_prepaid = false
+	_prepaid_item_id = ""
+	_inventory_slot_pending = -1
 
 
 func _create_machine() -> Machine:
@@ -2494,22 +2621,27 @@ func _update_hint_label() -> void:
 	elif current_preview_node != null:
 		var cost_text := _format_cost(pending_cost)
 		if current_preview_node.requires_edge_snap_placement():
+			var snap_note := ""
+			if current_preview_node is LadderPart or current_preview_node is DoorPart:
+				snap_note = " · hover beam edge"
 			hint_label.text = (
-				"Scroll/R rotate (also while snapped) · green = face snap · LMB ($"
+				"Scroll/R rotate (also while snapped) · green = face snap"
+				+ snap_note
+				+ " · LMB ($"
 				+ cost_text
-				+ ") · RMB cancel"
+				+ ") · [1-9 Q -] switch part · RMB cancel"
 			)
 		elif current_preview_node.can_resize():
 			hint_label.text = (
 				"Scroll/R rotate · Shift+wheel scale · LMB place ($"
 				+ cost_text
-				+ ") · RMB cancel"
+				+ ") · [1-9 Q -] switch part · RMB cancel"
 			)
 		else:
 			hint_label.text = (
 				"Scroll/R rotate · LMB place ($"
 				+ cost_text
-				+ ") · RMB cancel"
+				+ ") · [1-9 Q -] switch part · RMB cancel"
 			)
 	else:
 		var editing := (
@@ -2524,17 +2656,17 @@ func _update_hint_label() -> void:
 			hint_label.text = (
 				sel_note
 				+ "Scroll/R rotate selected · drag/resize (cost ∝ size) · "
-				+ "fusion dots (F/H/S) · Ctrl+C/V · Del remove · RMB release"
+				+ "fusion dots (F/H/S) · Ctrl+C/V · Del remove · RMB release joins solids"
 			)
 		else:
 			var pc_hint := ""
 			if _shop_pc != null and _shop_pc.is_player_near():
-				pc_hint = "[F] PC — Big Rainforest & Mail · "
+				pc_hint = "[F] contracts · "
 			elif _nearest_usable_seat() != null:
 				pc_hint = "[F] sit in seat · "
 			hint_label.text = (
 				pc_hint
-				+ "[E] unpack crate → inventory · [1-9 Q -] equip · RMB release · [F] PC"
+				+ "[B] shop · [H] home · [M] save · [I] import · double-click build to split/edit · [1-9 Q -] equip · W jump"
 			)
 
 
@@ -2636,19 +2768,77 @@ func _charge_purchase(amount: float, machine: Machine = null) -> void:
 		build_budget.record_purchase(amount, machine)
 
 
-func _open_computer() -> void:
+func _try_global_hotkey(keycode: Key) -> bool:
+	match keycode:
+		KEY_B:
+			_open_shop_direct()
+			get_viewport().set_input_as_handled()
+			return true
+		KEY_H:
+			_teleport_player_home()
+			get_viewport().set_input_as_handled()
+			return true
+		KEY_M:
+			if save_game_app != null:
+				save_game_app.open_app()
+				get_viewport().set_input_as_handled()
+				return true
+		KEY_I:
+			if build_share != null:
+				build_share.open_app()
+				get_viewport().set_input_as_handled()
+				return true
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_MINUS, KEY_Q:
+			if (
+				(computer == null or not computer.is_open())
+				and (shop == null or not shop.is_open())
+				and (save_game_app == null or not save_game_app.is_open())
+				and (build_share == null or not build_share.is_open())
+			):
+				_try_inventory_hotkey(keycode)
+				get_viewport().set_input_as_handled()
+				return true
+	return false
+
+
+func _open_contracts_desktop() -> void:
 	if computer == null:
 		return
 	if _shop_pc != null and not _shop_pc.is_player_near():
-		print("Walk to the workshop PC.")
+		print("Walk to the workshop PC for contracts.")
 		return
 	computer.open_desktop()
 
 
-func _open_shop() -> void:
-	_open_computer()
-	if shop != null:
-		shop.open_shop()
+func _open_shop_direct() -> void:
+	if shop == null:
+		return
+	_shop_deliver_at_player = true
+	shop.open_shop()
+
+
+func _teleport_player_home() -> void:
+	if player == null or plains == null:
+		return
+	var home := plains.get_delivery_position(0)
+	if player.has_method("teleport_to"):
+		player.call("teleport_to", home)
+	else:
+		player.global_position = home
+		player.linear_velocity = Vector2.ZERO
+	print("Teleported to delivery pad.")
+
+
+func _try_click_world_interactables(world_pos: Vector2) -> bool:
+	for node in get_tree().get_nodes_in_group("lever_triggers"):
+		var lever := node as LeverTriggerPart
+		if lever != null and lever.try_click_at(world_pos):
+			return true
+	for node in get_tree().get_nodes_in_group("doors"):
+		var door := node as DoorPart
+		if door != null and door.try_click_at(world_pos):
+			return true
+	return false
 
 
 func _on_shop_order_placed(item_id: String) -> void:
@@ -2671,6 +2861,10 @@ func _on_shop_order_placed(item_id: String) -> void:
 
 
 func _next_delivery_drop_position() -> Vector2:
+	if _shop_deliver_at_player and player != null:
+		_shop_deliver_at_player = false
+		return _ground_delivery_position_near(player.global_position.x)
+
 	var reserved: Array[Vector2] = []
 	for node in get_tree().get_nodes_in_group("delivery_crates"):
 		if node is Node2D:
@@ -2697,7 +2891,28 @@ func _next_delivery_drop_position() -> Vector2:
 	_delivery_slot_counter += 1
 	if plains != null:
 		return plains.get_delivery_position(_delivery_slot_counter)
-	return player.global_position + Vector2(float(_delivery_slot_counter) * 72.0, 0.0)
+	var x := player.global_position.x + float(_delivery_slot_counter) * 72.0
+	return _ground_delivery_position_near(x)
+
+
+func _ground_delivery_position_near(world_x: float) -> Vector2:
+	if plains != null:
+		return Vector2(world_x, plains.get_ground_surface_y_at(world_x) - 4.0)
+	if player != null:
+		return Vector2(world_x, player.global_position.y + 18.0)
+	return Vector2(world_x, 520.0)
+
+
+func _snap_floating_delivery_crates() -> void:
+	if plains == null:
+		return
+	for node in get_tree().get_nodes_in_group("delivery_crates"):
+		var crate := node as DeliveryCrate
+		if crate == null:
+			continue
+		var ground := _ground_delivery_position_near(crate.global_position.x)
+		if crate.global_position.y < ground.y - 24.0:
+			crate.global_position = ground
 
 
 func _spawn_parachute_delivery(item_id: String) -> void:
@@ -2873,6 +3088,94 @@ func _consume_inventory_pending() -> void:
 	_update_hint_label()
 
 
+func _get_part_inventory() -> PartInventory:
+	return part_inventory
+
+
+func _get_contracts() -> Contracts:
+	return contracts
+
+
+func _get_build_budget() -> BuildBudget:
+	return build_budget
+
+
+func _restore_save_game(data: Dictionary) -> bool:
+	_cancel_preview()
+	_cancel_rope_placement()
+	_cancel_wire_placement()
+	_cancel_power_wire_placement()
+	_cancel_pipe_placement()
+	_clear_selection()
+	_release_seat(false)
+	if computer != null and computer.is_open():
+		computer.close_desktop()
+
+	var player_data: Dictionary = data.get("player", {})
+	if player != null:
+		player.global_position = Vector2(
+			float(player_data.get("x", player.global_position.x)),
+			float(player_data.get("y", player.global_position.y)),
+		)
+
+	var wallet_data: Dictionary = data.get("wallet", {})
+	player_wallet.dollars = float(wallet_data.get("dollars", player_wallet.dollars))
+	player_wallet.peak_y_milestone = float(
+		wallet_data.get("peak_y_milestone", player_wallet.peak_y_milestone)
+	)
+	_on_wallet_cash_changed(player_wallet.dollars)
+
+	if part_inventory != null:
+		part_inventory.import_state(data.get("inventory", {}))
+	if contracts != null:
+		contracts.import_state(data.get("contracts", {}))
+	if build_budget != null:
+		build_budget.import_state(data.get("budget", {}))
+
+	_clear_world_machines()
+
+	var machines_list: Array = data.get("machines", [])
+	for entry in machines_list:
+		if not entry is Dictionary:
+			continue
+		var machine_entry: Dictionary = entry
+		var blueprint: Dictionary = machine_entry.get("blueprint", {})
+		if blueprint.is_empty():
+			continue
+		var origin_arr: Array = machine_entry.get("origin", [0, 0])
+		var origin := Vector2(float(origin_arr[0]), float(origin_arr[1]))
+		var machine_state := int(machine_entry.get("state", Machine.State.CONSTRUCTION))
+		var machine := _spawn_blueprint_at(blueprint, origin)
+		if machine != null and machine_state >= Machine.State.ARMED:
+			machine.call_deferred("arm")
+
+	active_machine = null
+	active_part = null
+	_update_hint_label()
+	if machines_list.is_empty():
+		push_warning("Save loaded, but no machines were restored.")
+	else:
+		print("Save loaded — ", machines_list.size(), " machine(s) restored.")
+	return true
+
+
+func _clear_world_machines() -> void:
+	for node in get_tree().get_nodes_in_group("machines"):
+		if node is Machine:
+			(node as Machine).queue_free()
+	for node in get_tree().get_nodes_in_group("ropes"):
+		if is_instance_valid(node):
+			node.queue_free()
+	for node in get_tree().get_nodes_in_group("delivery_crates"):
+		if is_instance_valid(node):
+			node.queue_free()
+	for node in get_tree().get_nodes_in_group("parachute_drops"):
+		if is_instance_valid(node):
+			node.queue_free()
+	active_machine = null
+	active_part = null
+
+
 func _export_active_blueprint() -> String:
 	var machine := active_machine
 	if machine == null or not is_instance_valid(machine):
@@ -2897,8 +3200,22 @@ func _import_blueprint_code(code: String) -> bool:
 		print("Build code has no parts.")
 		return false
 
-	_try_enter_edit_mode_at_mouse(false)
-	var spawn := get_global_mouse_position()
+	_cancel_preview()
+	_clear_selection()
+	var machine := _spawn_blueprint_at(data, get_global_mouse_position())
+	if machine == null:
+		return false
+	active_machine = machine
+	print("Imported build with ", parts_list.size(), " parts.")
+	_update_hint_label()
+	return true
+
+
+func _spawn_blueprint_at(data: Dictionary, spawn: Vector2) -> Machine:
+	var parts_list: Array = data.get("parts", [])
+	if parts_list.is_empty():
+		return null
+
 	var machine := _create_machine()
 	var built: Array[BuildPart] = []
 
@@ -2919,6 +3236,7 @@ func _import_blueprint_code(code: String) -> bool:
 		var rot := float(part_entry.get("rot", 0.0))
 		var state: Dictionary = part_entry.get("state", {})
 		part.apply_placement_state(state)
+		part.rotation = rot
 		machine.add_part(part, built.is_empty(), null, pos, rot, true)
 		built.append(part)
 
@@ -2996,6 +3314,4 @@ func _import_blueprint_code(code: String) -> bool:
 	active_machine = machine
 	if contracts != null:
 		contracts.bind_machine(machine)
-	print("Imported build with ", built.size(), " parts.")
-	_update_hint_label()
-	return true
+	return machine

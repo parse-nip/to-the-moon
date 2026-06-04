@@ -46,6 +46,8 @@ enum ResizeHandle {
 }
 
 var is_compound: bool = false
+## Restored in edit mode after fixed-joint merge ({scene, offset, rot, state}[]).
+var _absorbed_chunks: Array = []
 var _physics_joints: Array[Joint2D] = []
 
 var mode: PartMode = PartMode.GHOST
@@ -148,9 +150,31 @@ func attach_physics_joint(joint: Joint2D) -> void:
 		_physics_joints.append(joint)
 
 
+func is_structure_frame() -> bool:
+	var path := scene_file_path
+	return (
+		path.ends_with("plank.tscn")
+		or path.ends_with("log.tscn")
+		or path.ends_with("rock.tscn")
+	)
+
+
+func has_absorbed_chunks() -> bool:
+	return is_compound and not _absorbed_chunks.is_empty()
+
+
 func absorb_part_at_world(other: BuildPart) -> void:
 	if other == self or not is_instance_valid(other):
 		return
+
+	var origin := global_position
+	_absorbed_chunks.append({
+		"scene": other.scene_file_path,
+		"offset": [other.global_position.x - origin.x, other.global_position.y - origin.y],
+		"rot": other.rotation,
+		"state": other.export_placement_state(),
+		"mass": other.mass,
+	})
 
 	other.clear_physics_joints()
 	clear_physics_joints()
@@ -169,6 +193,16 @@ func absorb_part_at_world(other: BuildPart) -> void:
 	other.queue_free()
 
 
+func _strip_absorbed_collision_children() -> void:
+	for child in get_children():
+		if child is CollisionShape2D and child.get_meta(&"absorbed_chunk", false):
+			child.queue_free()
+		elif child is Polygon2D and child.get_meta(&"absorbed_chunk", false):
+			child.queue_free()
+		elif child is Sprite2D and child.get_meta(&"absorbed_chunk", false):
+			child.queue_free()
+
+
 func _extract_fill_color(body: BuildPart) -> Color:
 	for child in body.get_children():
 		if child is ColorRect:
@@ -183,6 +217,7 @@ func _absorb_collision_at_world(col: CollisionShape2D, fill: Color) -> void:
 	var world_xf := col.global_transform
 	var copy := CollisionShape2D.new()
 	copy.shape = col.shape.duplicate()
+	copy.set_meta(&"absorbed_chunk", true)
 	add_child(copy)
 	copy.global_transform = world_xf
 	_add_polygon_visual_for_collision(copy, fill)
@@ -209,6 +244,7 @@ func _add_polygon_visual_for_collision(col: CollisionShape2D, fill: Color) -> vo
 	var poly := Polygon2D.new()
 	poly.polygon = local_pts
 	poly.color = fill
+	poly.set_meta(&"absorbed_chunk", true)
 	add_child(poly)
 
 
@@ -356,9 +392,13 @@ func export_placement_state() -> Dictionary:
 		return state
 
 	if collision_shape.shape is RectangleShape2D:
-		state["rect_size"] = (collision_shape.shape as RectangleShape2D).size
+		var rect := (collision_shape.shape as RectangleShape2D).size
+		state["rect_size"] = [rect.x, rect.y]
 	elif collision_shape.shape is CircleShape2D:
 		state["circle_radius"] = (collision_shape.shape as CircleShape2D).radius
+
+	if is_compound and not _absorbed_chunks.is_empty():
+		state["absorbed"] = _absorbed_chunks.duplicate(true)
 
 	return state
 
@@ -367,9 +407,62 @@ func apply_placement_state(state: Dictionary) -> void:
 	if state.has("rotation"):
 		rotation = float(state["rotation"])
 	if state.has("rect_size"):
-		set_rect_size(state["rect_size"] as Vector2)
+		set_rect_size(_coerce_vector2(state["rect_size"]))
 	elif state.has("circle_radius"):
 		set_circle_radius(float(state["circle_radius"]))
+	if state.has("absorbed") and state["absorbed"] is Array:
+		_absorbed_chunks = (state["absorbed"] as Array).duplicate(true)
+		is_compound = not _absorbed_chunks.is_empty()
+
+
+func explode_absorbed_chunks(owner: Node) -> Array[BuildPart]:
+	var spawned: Array[BuildPart] = []
+	if not has_absorbed_chunks() or owner == null:
+		return spawned
+
+	var records := _absorbed_chunks.duplicate(true)
+	_absorbed_chunks.clear()
+	is_compound = false
+
+	for record in records:
+		if not record is Dictionary:
+			continue
+		var chunk: Dictionary = record
+		var scene_path := str(chunk.get("scene", ""))
+		if scene_path.is_empty():
+			continue
+		var packed := load(scene_path) as PackedScene
+		if packed == null:
+			continue
+		var part := packed.instantiate() as BuildPart
+		if part == null:
+			continue
+		owner.add_child(part)
+		var offset_arr: Array = chunk.get("offset", [0, 0])
+		var pos := global_position + Vector2(float(offset_arr[0]), float(offset_arr[1]))
+		part.apply_placement_state(chunk.get("state", {}))
+		part.global_position = pos
+		part.rotation = float(chunk.get("rot", 0.0))
+		part.mass = float(chunk.get("mass", part.mass))
+		spawned.append(part)
+
+	# Drop merged collision meshes — survivor keeps only its original shape.
+	_strip_absorbed_collision_children()
+	queue_redraw()
+	return spawned
+
+
+static func _coerce_vector2(value: Variant) -> Vector2:
+	if value is Vector2:
+		return value
+	if value is Array and value.size() >= 2:
+		return Vector2(float(value[0]), float(value[1]))
+	if value is Dictionary:
+		var dict := value as Dictionary
+		var x_key: Variant = dict.get("x", dict.get(0, 0.0))
+		var y_key: Variant = dict.get("y", dict.get(1, 0.0))
+		return Vector2(float(x_key), float(y_key))
+	return Vector2.ZERO
 
 
 func _get_resize_center_world() -> Vector2:

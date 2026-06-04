@@ -31,3 +31,13 @@ func machine_spend(machine: Machine) -> float:
 
 func format_dollars(amount: float) -> String:
 	return "$" + str(snapped(amount, 0.1))
+
+
+func export_state() -> Dictionary:
+	return {"session_spend": session_spend}
+
+
+func import_state(data: Dictionary) -> void:
+	session_spend = float(data.get("session_spend", 0.0))
+	_machine_spend.clear()
+	spend_changed.emit(session_spend)

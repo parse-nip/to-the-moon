@@ -13,6 +13,8 @@ const WHEEL_ZONE_RADIUS := 14.0
 static func category_for(part: BuildPart) -> int:
 	if part == null:
 		return Category.STRUCTURAL
+	if part is WheelPart:
+		return Category.CONNECTION_ZONE
 	if part is BallastPart:
 		return Category.BALLAST
 	if part.requires_edge_snap_placement():
@@ -109,6 +111,8 @@ static func placement_blocked_at(part: BuildPart, body_pos: Vector2, body_rot: f
 			continue
 		if allows_body_overlap(part, target):
 			continue
+		if part is WheelPart and BuildPart._wheel_bonded_at(part, body_pos, body_rot, target):
+			continue
 
 		var target_polys := target.get_collision_world_polygons()
 		if target_polys.is_empty():
@@ -133,9 +137,35 @@ static func placement_blocked_at(part: BuildPart, body_pos: Vector2, body_rot: f
 	return false
 
 
+static func wheel_has_host(part: BuildPart, body_pos: Vector2, body_rot: float) -> bool:
+	if part == null or not (part is WheelPart):
+		return false
+	var tree := Engine.get_main_loop()
+	if tree is not SceneTree:
+		return false
+	for node in (tree as SceneTree).get_nodes_in_group("build_parts"):
+		var target := node as BuildPart
+		if target == null or target == part:
+			continue
+		if target.mode == BuildPart.PartMode.GHOST:
+			continue
+		if target.mode != BuildPart.PartMode.CONSTRUCTION:
+			continue
+		if target.requires_edge_mount():
+			continue
+		if BuildPart._wheel_bonded_at(part, body_pos, body_rot, target):
+			return true
+	return false
+
+
 static func placement_is_valid(part: BuildPart, body_pos: Vector2, body_rot: float) -> bool:
 	if part == null:
 		return false
+
+	if part is WheelPart:
+		return wheel_has_host(part, body_pos, body_rot) and not placement_blocked_at(
+			part, body_pos, body_rot
+		)
 
 	if part.requires_edge_snap_placement():
 		var snap := BuildPart.try_edge_snap_placement(part, body_pos, body_rot, body_pos)

@@ -109,10 +109,16 @@ func set_thrust_active(active: bool) -> void:
 func is_ready_to_thrust() -> bool:
 	if mode != PartMode.LIVE:
 		return false
+	return _has_usable_fuel()
+
+
+func _has_usable_fuel() -> bool:
+	if fuel_liters > 0.05:
+		return true
 	var owner := machine as Machine
 	if owner != null and owner.engine_has_piped_fuel(self):
 		return true
-	return fuel_liters > 0.05
+	return false
 
 
 func fuel_capacity() -> float:
@@ -174,11 +180,14 @@ func _consume_fuel(delta: float) -> void:
 
 
 func _consume_thrust_resource(delta: float) -> void:
+	if not _has_usable_fuel():
+		return
 	var owner := machine as Machine
 	var amount := PartCatalog.FUEL_CONSUMPTION_LPS * delta
 	if owner != null and owner.engine_has_piped_fuel(self):
 		var ox := amount * 0.65 if owner.engine_has_oxidizer(self) else 0.0
-		owner.consume_engine_resources(self, amount, ox)
+		if not owner.consume_engine_resources(self, amount, ox):
+			return
 		return
 	if fuel_liters > 0.0:
 		fuel_liters = maxf(0.0, fuel_liters - amount)

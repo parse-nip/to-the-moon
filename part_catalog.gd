@@ -4,6 +4,59 @@ class_name PartCatalog
 ## Single source of truth for Big Rainforest pricing and part metadata.
 
 const FUEL_PRICE_PER_LITER := 0.35
+
+const SHOP_TABS: Array = [
+	{"id": "structure", "label": "Structure"},
+	{"id": "drive", "label": "Drive"},
+	{"id": "propulsion", "label": "Propulsion"},
+	{"id": "power", "label": "Power"},
+	{"id": "control", "label": "Control"},
+	{"id": "fuel", "label": "Fuel"},
+]
+
+const SHOP_TAB_BY_ID: Dictionary = {
+	"plank": "structure",
+	"log": "structure",
+	"rock": "structure",
+	"trampoline": "structure",
+	"landing_leg": "structure",
+	"ladder": "structure",
+	"door": "structure",
+	"seat": "structure",
+	"wheel": "drive",
+	"powered_wheel": "drive",
+	"engine": "propulsion",
+	"fin": "propulsion",
+	"fuel_tank": "propulsion",
+	"oxidizer_tank": "propulsion",
+	"parachute": "propulsion",
+	"propeller": "propulsion",
+	"battery": "power",
+	"generator": "power",
+	"solar_panel": "power",
+	"hand_crank": "power",
+	"pump": "power",
+	"magnet": "power",
+	"stabilizer": "power",
+	"winch": "power",
+	"light_sensor": "power",
+	"lever": "control",
+	"altitude_trigger": "control",
+	"wire": "control",
+	"rope": "control",
+	"pipe": "control",
+	"fuel_10": "fuel",
+	"fuel_50": "fuel",
+}
+
+const _SPECIAL_ICON_COLORS: Dictionary = {
+	"rope": Color(0.55, 0.42, 0.28),
+	"wire": Color(0.85, 0.75, 0.2),
+	"pipe": Color(0.25, 0.65, 0.35),
+	"fuel": Color(0.9, 0.35, 0.15),
+}
+
+static var _preview_cache: Dictionary = {}
 const FUEL_TANK_LITERS_PER_AREA := 1.0 / 900.0
 const FUEL_CONSUMPTION_LPS := 2.8
 const FUEL_LEAK_LPS_UNMOUNTED := 4.5
@@ -33,6 +86,22 @@ const ITEMS: Dictionary = {
 		"price": 2.0,
 		"category": "parts",
 		"blurb": "Light frame member. Use it like a cheap beam for longer structures.",
+	},
+	"ladder": {
+		"id": "ladder",
+		"name": "Climb Ladder",
+		"scene": "res://ladder.tscn",
+		"price": 4.0,
+		"category": "parts",
+		"blurb": "Snap to your frame. Hold W on the ladder to climb into cockpits and decks.",
+	},
+	"door": {
+		"id": "door",
+		"name": "Hatch Door",
+		"scene": "res://door.tscn",
+		"price": 6.0,
+		"category": "parts",
+		"blurb": "Snap to a beam edge. Click to open/close in flight, or wire a signal in.",
 	},
 	"rope": {
 		"id": "rope",
@@ -274,6 +343,85 @@ static func items_in_category(category: String) -> Array:
 		if item.get("category", "") == category:
 			out.append(item)
 	return out
+
+
+static func shop_tab_for_item(item: Dictionary) -> String:
+	var item_id := str(item.get("id", ""))
+	if SHOP_TAB_BY_ID.has(item_id):
+		return str(SHOP_TAB_BY_ID[item_id])
+	if item.get("category", "") == "fuel":
+		return "fuel"
+	return "structure"
+
+
+static func items_in_shop_tab(tab_id: String) -> Array:
+	var out: Array = []
+	for item in ITEMS.values():
+		if shop_tab_for_item(item) == tab_id:
+			out.append(item)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.get("name", "")) < str(b.get("name", ""))
+	)
+	return out
+
+
+static func preview_texture_for_item(item: Dictionary) -> Texture2D:
+	var item_id := str(item.get("id", ""))
+	if _preview_cache.has(item_id):
+		return _preview_cache[item_id]
+
+	var scene_path := str(item.get("scene", ""))
+	var tex: Texture2D = null
+	if not scene_path.is_empty():
+		tex = _preview_texture_for_scene(scene_path)
+	if tex == null:
+		var special := str(item.get("special", ""))
+		var color: Color = _SPECIAL_ICON_COLORS.get(special, Color(0.45, 0.48, 0.55))
+		if special == "fuel":
+			color = _SPECIAL_ICON_COLORS["fuel"]
+		tex = _solid_preview_texture(color)
+	if tex != null:
+		_preview_cache[item_id] = tex
+	return tex
+
+
+static func _solid_preview_texture(color: Color, size: int = 64) -> ImageTexture:
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	image.fill(color)
+	var border := color.lightened(0.22)
+	for x in size:
+		image.set_pixel(x, 0, border)
+		image.set_pixel(x, size - 1, border)
+	for y in size:
+		image.set_pixel(0, y, border)
+		image.set_pixel(size - 1, y, border)
+	return ImageTexture.create_from_image(image)
+
+
+static func _preview_texture_for_scene(scene_path: String) -> Texture2D:
+	if scene_path.is_empty():
+		return null
+	var packed := load(scene_path) as PackedScene
+	if packed == null:
+		return null
+	var inst: Node = packed.instantiate()
+	var tex := _visual_texture_from_node(inst)
+	inst.queue_free()
+	return tex
+
+
+static func _visual_texture_from_node(root: Node) -> Texture2D:
+	if root is Sprite2D:
+		var sprite := root as Sprite2D
+		if sprite.texture != null:
+			return sprite.texture
+	if root is ColorRect:
+		return _solid_preview_texture((root as ColorRect).color)
+	for child in root.get_children():
+		var found := _visual_texture_from_node(child)
+		if found != null:
+			return found
+	return null
 
 
 static func price_for_scene_path(scene_path: String) -> float:

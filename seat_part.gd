@@ -2,11 +2,12 @@ extends BuildPart
 class_name SeatPart
 
 const PROMPT_RADIUS := 72.0
+const WorldDrawText = preload("res://world_draw_text.gd")
 
 @onready var signal_out: Node2D = $SignalOut
 
 var _occupied := false
-var _prompt: Label
+var _show_prompt := false
 
 
 func prefers_weld_pin() -> bool:
@@ -35,12 +36,6 @@ func get_joint_anchor_with(other: BuildPart) -> Vector2:
 
 func _ready() -> void:
 	super._ready()
-	_prompt = Label.new()
-	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt.position = Vector2(-44, -44)
-	_prompt.custom_minimum_size = Vector2(88, 0)
-	_prompt.add_theme_font_size_override("font_size", 14)
-	add_child(_prompt)
 	set_process(true)
 
 
@@ -90,23 +85,27 @@ func _process(_delta: float) -> void:
 
 
 func _refresh_prompt() -> void:
-	if _prompt == null:
+	var show := false
+	if mode == PartMode.LIVE and not is_occupied():
+		var owner := machine as Machine
+		if owner != null and owner.allows_player_interaction():
+			var player := get_tree().get_first_node_in_group("player") as Node2D
+			if (
+				player != null
+				and global_position.distance_to(player.global_position) <= PROMPT_RADIUS
+			):
+				show = true
+	if show != _show_prompt:
+		_show_prompt = show
+		queue_redraw()
+
+
+func _draw() -> void:
+	super._draw()
+	if not _show_prompt:
 		return
-	if mode != PartMode.LIVE:
-		_prompt.text = ""
-		return
-	if is_occupied():
-		_prompt.text = ""
-		return
-	var owner := machine as Machine
-	if owner == null or not owner.allows_player_interaction():
-		_prompt.text = ""
-		return
-	var player := get_tree().get_first_node_in_group("player") as Node2D
-	if player == null:
-		_prompt.text = ""
-		return
-	if global_position.distance_to(player.global_position) <= PROMPT_RADIUS:
-		_prompt.text = "[F] Sit"
-	else:
-		_prompt.text = ""
+	WorldDrawText.draw_lines_centered(
+		self,
+		PackedStringArray(["[F] Sit"]),
+		Vector2(0, -34)
+	)

@@ -4,19 +4,21 @@ class_name BigRainforestShop
 signal order_placed(item_id: String)
 signal closed
 
-const BG := Color(0.96, 0.98, 0.95)
 const HEADER := Color(0.12, 0.38, 0.22)
-const ACCENT := Color(0.95, 0.62, 0.08)
-const CARD := Color(1, 1, 1, 0.96)
+const TAB_ON := Color(0.18, 0.52, 0.32)
+const TAB_OFF := Color(0.88, 0.9, 0.86)
+const TAB_TEXT_ON := Color(1, 1, 1)
+const TAB_TEXT_OFF := Color(0.25, 0.3, 0.28)
 
 var _wallet: Wallet
 var _budget: BuildBudget
-var _active_category := "parts"
+var _active_tab := "structure"
 var _panel: PanelContainer
 var _cash_label: Label
 var _spend_label: Label
 var _items_box: VBoxContainer
 var _status_label: Label
+var _tab_buttons: Dictionary = {}
 
 
 func setup(wallet: Wallet, budget: BuildBudget) -> void:
@@ -27,7 +29,7 @@ func setup(wallet: Wallet, budget: BuildBudget) -> void:
 	_build_ui()
 	_refresh_cash()
 	_refresh_spend()
-	_populate_items()
+	_set_tab("structure")
 	hide()
 
 
@@ -35,7 +37,7 @@ func open_shop() -> void:
 	show()
 	_refresh_cash()
 	_refresh_spend()
-	_populate_items()
+	_set_tab(_active_tab)
 	_status_label.text = "Prime delivery — parachute drop at the pad."
 
 
@@ -61,12 +63,12 @@ func _build_ui() -> void:
 	root.add_child(dim)
 
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(640, 480)
+	_panel.custom_minimum_size = Vector2(700, 520)
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_panel.offset_left = -320
-	_panel.offset_top = -240
-	_panel.offset_right = 320
-	_panel.offset_bottom = 240
+	_panel.offset_left = -350
+	_panel.offset_top = -260
+	_panel.offset_right = 350
+	_panel.offset_bottom = 260
 	root.add_child(_panel)
 
 	var margin := MarginContainer.new()
@@ -108,21 +110,20 @@ func _build_ui() -> void:
 	vbox.add_child(_spend_label)
 
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
+	tabs.add_theme_constant_override("separation", 6)
 	vbox.add_child(tabs)
 
-	var parts_tab := Button.new()
-	parts_tab.text = "Parts"
-	parts_tab.pressed.connect(func(): _set_category("parts"))
-	tabs.add_child(parts_tab)
-
-	var fuel_tab := Button.new()
-	fuel_tab.text = "Fuel"
-	fuel_tab.pressed.connect(func(): _set_category("fuel"))
-	tabs.add_child(fuel_tab)
+	for tab_def in PartCatalog.SHOP_TABS:
+		var tab_id := str(tab_def.get("id", ""))
+		var tab_btn := Button.new()
+		tab_btn.text = str(tab_def.get("label", tab_id))
+		tab_btn.custom_minimum_size = Vector2(0, 32)
+		tab_btn.pressed.connect(func(): _set_tab(tab_id))
+		tabs.add_child(tab_btn)
+		_tab_buttons[tab_id] = tab_btn
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 320)
+	scroll.custom_minimum_size = Vector2(0, 360)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(scroll)
 
@@ -146,24 +147,68 @@ func _unhandled_input(event: InputEvent) -> void:
 		close_shop()
 
 
-func _set_category(category: String) -> void:
-	_active_category = category
+func _set_tab(tab_id: String) -> void:
+	_active_tab = tab_id
+	_refresh_tab_styles()
 	_populate_items()
+
+
+func _refresh_tab_styles() -> void:
+	for tab_id: String in _tab_buttons:
+		var btn: Button = _tab_buttons[tab_id]
+		var on: bool = tab_id == _active_tab
+		var bg: Color = TAB_ON if on else TAB_OFF
+		var fg: Color = TAB_TEXT_ON if on else TAB_TEXT_OFF
+		var style := StyleBoxFlat.new()
+		style.bg_color = bg
+		style.set_corner_radius_all(6)
+		style.content_margin_left = 10
+		style.content_margin_right = 10
+		style.content_margin_top = 4
+		style.content_margin_bottom = 4
+		btn.add_theme_stylebox_override("normal", style)
+		btn.add_theme_stylebox_override("hover", style)
+		btn.add_theme_stylebox_override("pressed", style)
+		btn.add_theme_color_override("font_color", fg)
+		btn.add_theme_color_override("font_hover_color", fg)
+		btn.add_theme_color_override("font_pressed_color", fg)
 
 
 func _populate_items() -> void:
 	for child in _items_box.get_children():
 		child.queue_free()
 
-	for item in PartCatalog.items_in_category(_active_category):
+	var items := PartCatalog.items_in_shop_tab(_active_tab)
+	if items.is_empty():
+		var empty := Label.new()
+		empty.text = "Nothing in this tab yet."
+		_items_box.add_child(empty)
+		return
+
+	for item in items:
 		_items_box.add_child(_make_item_row(item))
 
 
 func _make_item_row(item: Dictionary) -> PanelContainer:
 	var row := PanelContainer.new()
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
+	h.add_theme_constant_override("separation", 12)
 	row.add_child(h)
+
+	var thumb_wrap := PanelContainer.new()
+	thumb_wrap.custom_minimum_size = Vector2(72, 72)
+	h.add_child(thumb_wrap)
+
+	var thumb := TextureRect.new()
+	thumb.custom_minimum_size = Vector2(64, 64)
+	thumb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	thumb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var preview := PartCatalog.preview_texture_for_item(item)
+	if preview != null:
+		thumb.texture = preview
+	thumb_wrap.add_child(thumb)
 
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -183,6 +228,7 @@ func _make_item_row(item: Dictionary) -> PanelContainer:
 
 	var price := float(item.get("price", 0.0))
 	var buy := Button.new()
+	buy.custom_minimum_size = Vector2(88, 40)
 	buy.text = "$" + str(snapped(price, 0.01))
 	buy.pressed.connect(func(): _try_order(str(item.get("id", ""))))
 	h.add_child(buy)

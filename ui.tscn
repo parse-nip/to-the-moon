@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://altitude_hud.gd" id="1_alt"]
 [ext_resource type="FontFile" path="res://assets/fonts/BebasNeue-Regular.ttf" id="2_font"]
 [ext_resource type="Script" path="res://contract_panel.gd" id="3_contract"]
+[ext_resource type="Script" path="res://levitation_hud.gd" id="4_lev"]
 
 [node name="UI" type="CanvasLayer"]
 
@@ -39,6 +40,31 @@ theme_override_font_sizes/font_size = 52
 text = "0 m"
 horizontal_alignment = 2
 vertical_alignment = 1
+
+[node name="LevitationHud" type="Control" parent="."]
+offset_left = 10.0
+offset_top = 36.0
+offset_right = 150.0
+offset_bottom = 58.0
+script = ExtResource("4_lev")
+
+[node name="Caption" type="Label" parent="LevitationHud"]
+layout_mode = 0
+offset_right = 36.0
+offset_bottom = 14.0
+theme_override_colors/font_color = Color(0.75, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 11
+text = "LEV"
+
+[node name="Bar" type="ProgressBar" parent="LevitationHud"]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 2.0
+offset_right = 140.0
+offset_bottom = 16.0
+max_value = 100.0
+value = 100.0
+show_percentage = false
 
 [node name="CashLabel" type="Label" parent="."]
 offset_left = 10.0

@@ -14,7 +14,8 @@ func requires_edge_mount() -> bool:
 
 
 func requires_edge_snap_placement() -> bool:
-	return true
+	# Hinge inside beams/frames — hub bonds to host volume, not outside edge snap.
+	return false
 
 
 func get_edge_mount_face_normal_local() -> Vector2:

@@ -1,0 +1,29 @@
+[gd_scene format=3 uid="uid://ladderpart001"]
+
+[ext_resource type="Script" path="res://ladder_part.gd" id="1_ladder"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(18, 120)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_climb"]
+size = Vector2(22, 124)
+
+[node name="Ladder" type="RigidBody2D" groups=["spawned_items"]]
+mass = 1.2
+script = ExtResource("1_ladder")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_body")
+
+[node name="Rungs" type="ColorRect" parent="."]
+mouse_filter = 2
+offset_left = -9.0
+offset_top = -60.0
+offset_right = 9.0
+offset_bottom = 60.0
+color = Color(0.45, 0.32, 0.18, 1)
+
+[node name="ClimbArea" type="Area2D" parent="."]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ClimbArea"]
+shape = SubResource("RectangleShape2D_climb")

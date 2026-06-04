@@ -82,7 +82,7 @@ func _ready() -> void:
 		sea_level.position.y = GROUND_BASE_Y
 	_build_terrain()
 	_build_visuals()
-	spawn_position = Vector2(400.0, _surface_y_at(400.0) - 28.0)
+	spawn_position = Vector2(400.0, _surface_y_at(400.0) - 12.0)
 	if _delivery_pad_marker != null:
 		_delivery_pad_marker.position = Vector2(520.0, _surface_y_at(520.0) - 4.0)
 	var shop := get_node_or_null("ShopPC") as Node2D
