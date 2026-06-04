@@ -12,6 +12,9 @@ extends Camera2D
 var _focus := Vector2.ZERO
 var _half_viewport := Vector2(576.0, 324.0)
 var _limit_top_value := -1_000_000_000
+var _player_transform_prev := Transform2D.IDENTITY
+var _player_transform_curr := Transform2D.IDENTITY
+var _player_transform_valid := false
 
 
 func _ready() -> void:
@@ -69,12 +72,29 @@ func _max_focus_y() -> float:
 	return _ground_bottom_y() - _half_viewport.y - floor_padding
 
 
+func _physics_process(_delta: float) -> void:
+	var player := _get_player()
+	if player == null:
+		_player_transform_valid = false
+		return
+
+	_player_transform_prev = _player_transform_curr
+	_player_transform_curr = player.global_transform
+	if not _player_transform_valid:
+		_player_transform_prev = _player_transform_curr
+	_player_transform_valid = true
+
+
 func _follow_position(player: Node2D) -> Vector2:
-	# Match render frames to interpolated physics so fast movement doesn't jitter.
-	if player is RigidBody2D:
-		var body := player as RigidBody2D
-		if body.physics_interpolation_mode != Node.PHYSICS_INTERPOLATION_MODE.OFF:
-			return body.get_global_transform_interpolated().origin
+	# 2D has no get_global_transform_interpolated(); blend last/current physics transforms.
+	if (
+		_player_transform_valid
+		and player is RigidBody2D
+		and (player as RigidBody2D).physics_interpolation_mode
+		!= Node.PHYSICS_INTERPOLATION_MODE_OFF
+	):
+		var fraction := Engine.get_physics_interpolation_fraction()
+		return _player_transform_prev.interpolate_with(_player_transform_curr, fraction).origin
 	return player.global_position
 
 

@@ -24,7 +24,7 @@ var _saved_physics_state := false
 
 
 func _ready() -> void:
-	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE.ON
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	# Walk/jump only on live released parts; construction/edit ghosts use LAYER_PLAYER_WALK.
 	ground_check.collision_mask = BuildPart.LAYER_WORLD | BuildPart.LAYER_PLAYER_WALK
 	collision_mask = (
