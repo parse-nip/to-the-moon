@@ -44,6 +44,8 @@ var _stars: Node2D
 var _moon: Node2D
 var _side_curtains: Node2D
 var _star_points: PackedVector2Array = PackedVector2Array()
+var _last_curtain_left: float = NAN
+var _last_curtain_right: float = NAN
 
 
 func _ready() -> void:
@@ -218,7 +220,16 @@ func _update_side_curtains(cam: Vector2) -> void:
 	_side_curtains.set("local_play_right", play_right - cam.x)
 	var curtain_w := _band_weight(_altitude_m, Vector2(80.0, 2200.0))
 	_side_curtains.modulate.a = lerpf(0.08, side_curtain_alpha, curtain_w)
-	_side_curtains.queue_redraw()
+	var local_left := play_left - cam.x
+	var local_right := play_right - cam.x
+	if (
+		is_nan(_last_curtain_left)
+		or absf(local_left - _last_curtain_left) >= 24.0
+		or absf(local_right - _last_curtain_right) >= 24.0
+	):
+		_last_curtain_left = local_left
+		_last_curtain_right = local_right
+		_side_curtains.queue_redraw()
 
 
 func _band_weight(alt_m: float, band: Vector2) -> float:

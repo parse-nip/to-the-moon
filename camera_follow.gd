@@ -11,6 +11,10 @@ extends Camera2D
 
 var _focus := Vector2.ZERO
 var _half_viewport := Vector2(576.0, 324.0)
+var _limit_top_value := -1_000_000_000
+var _player_transform_prev := Transform2D.IDENTITY
+var _player_transform_curr := Transform2D.IDENTITY
+var _player_transform_valid := false
 
 
 func _ready() -> void:
@@ -19,7 +23,8 @@ func _ready() -> void:
 
 	limit_left = -1_000_000_000
 	limit_right = 1_000_000_000
-	limit_smoothed = true
+	# Manual lerp already smooths; engine limit smoothing fights it at high speed.
+	limit_smoothed = false
 
 	await get_tree().process_frame
 	_recalc_viewport()
@@ -67,12 +72,38 @@ func _max_focus_y() -> float:
 	return _ground_bottom_y() - _half_viewport.y - floor_padding
 
 
+func _physics_process(_delta: float) -> void:
+	var player := _get_player()
+	if player == null:
+		_player_transform_valid = false
+		return
+
+	_player_transform_prev = _player_transform_curr
+	_player_transform_curr = player.global_transform
+	if not _player_transform_valid:
+		_player_transform_prev = _player_transform_curr
+	_player_transform_valid = true
+
+
+func _follow_position(player: Node2D) -> Vector2:
+	# 2D has no get_global_transform_interpolated(); blend last/current physics transforms.
+	if (
+		_player_transform_valid
+		and player is RigidBody2D
+		and (player as RigidBody2D).physics_interpolation_mode
+		!= Node.PHYSICS_INTERPOLATION_MODE_OFF
+	):
+		var fraction := Engine.get_physics_interpolation_fraction()
+		return _player_transform_prev.interpolate_with(_player_transform_curr, fraction).origin
+	return player.global_position
+
+
 func _process(delta: float) -> void:
 	var player := _get_player()
 	if player == null:
 		return
 
-	var player_pos := player.global_position
+	var player_pos := _follow_position(player)
 	var diff := player_pos - _focus
 
 	if absf(diff.x) > dead_zone_half.x:
@@ -85,8 +116,13 @@ func _process(delta: float) -> void:
 	if player_pos.y < _sea_level_y() + 160.0:
 		_focus.y = minf(_focus.y, _max_focus_y())
 
-	limit_top = int(player_pos.y - 1400)
-	limit_bottom = int(_ground_bottom_y() + 200)
+	# Quantize so tiny vertical wobble while sprinting doesn't retarget limits every frame.
+	var desired_top := int(floorf(_focus.y - 1400.0))
+	if desired_top != _limit_top_value:
+		_limit_top_value = desired_top
+		limit_top = _limit_top_value
+	if limit_bottom != int(_ground_bottom_y() + 200):
+		limit_bottom = int(_ground_bottom_y() + 200)
 
 	var lag := global_position.distance_to(_focus)
 	var smooth := follow_smooth
@@ -109,6 +145,7 @@ func snap_to_player() -> void:
 	var player := _get_player()
 	if player == null:
 		return
-	_focus = player.global_position
+	_focus = _follow_position(player)
 	_focus.y = minf(_focus.y, _max_focus_y())
 	global_position = _focus
+	reset_physics_interpolation()

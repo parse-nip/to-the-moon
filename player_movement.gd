@@ -30,6 +30,7 @@ var _platform_velocity := Vector2.ZERO
 
 func _ready() -> void:
 	_ensure_extra_ground_rays()
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	ground_check.collision_mask = BuildPart.LAYER_WORLD | BuildPart.LAYER_PLAYER_WALK
 	for ray in _ground_rays():
 		ray.collision_mask = ground_check.collision_mask

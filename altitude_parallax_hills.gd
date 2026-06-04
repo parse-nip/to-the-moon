@@ -26,13 +26,15 @@ func _init_noise() -> void:
 
 
 func set_view_center_x(world_x: float) -> void:
-	if not is_equal_approx(float(get_meta("view_center_x", NAN)), world_x):
+	var prev: float = float(get_meta("view_center_x", NAN))
+	if is_nan(prev) or absf(world_x - prev) >= DRAW_STEP:
 		set_meta("view_center_x", world_x)
 		queue_redraw()
 
 
 func set_horizon_local_y(local_y: float) -> void:
-	if not is_equal_approx(float(get_meta("floor_local_y", NAN)), local_y):
+	var prev: float = float(get_meta("floor_local_y", NAN))
+	if is_nan(prev) or absf(local_y - prev) >= DRAW_STEP:
 		set_meta("floor_local_y", local_y)
 		queue_redraw()
 
